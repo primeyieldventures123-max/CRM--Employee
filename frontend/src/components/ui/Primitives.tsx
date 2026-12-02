@@ -1,0 +1,92 @@
+import React from 'react';
+
+export const Card: React.FC<{
+  children: React.ReactNode;
+  className?: string;
+}> = ({ children, className = '' }) => (
+  <div
+    className={`min-w-0 rounded-2xl border border-border bg-card text-card-foreground shadow-[0_1px_3px_rgba(16,24,40,0.06)] ${className}`}
+  >
+    {children}
+  </div>
+);
+
+export const Badge: React.FC<{
+  children: React.ReactNode;
+  variant?: 'default' | 'success' | 'warning' | 'danger' | 'info' | 'neutral';
+  className?: string;
+}> = ({ children, variant = 'default', className = '' }) => {
+  const styles: Record<string, string> = {
+    default: 'bg-[#263B70]/10 text-[#263B70] dark:bg-[#263B70]/30 dark:text-blue-200',
+    success: 'bg-[#299B55]/15 text-[#003919] dark:bg-[#299B55]/25 dark:text-emerald-300',
+    warning: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
+    danger: 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300',
+    info: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300',
+    neutral: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  };
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${styles[variant]} ${className}`}
+    >
+      {children}
+    </span>
+  );
+};
+
+export const Button: React.FC<
+  React.ButtonHTMLAttributes<HTMLButtonElement> & {
+    variant?: 'primary' | 'secondary' | 'accent' | 'danger' | 'outline' | 'ghost';
+    size?: 'sm' | 'md' | 'lg';
+  }
+> = ({ variant = 'primary', size = 'md', className = '', children, ...props }) => {
+  const variants: Record<string, string> = {
+    primary:
+      'bg-[#263B70] text-white hover:bg-[#1E2F5A] active:bg-[#172547] focus:ring-[#263B70]/40 disabled:bg-slate-100 disabled:text-slate-400',
+    secondary:
+      'bg-[#003919] text-white hover:bg-[#002B13] focus:ring-[#003919]/40 disabled:opacity-50',
+    accent:
+      'bg-[#299B55] text-white hover:bg-[#228247] focus:ring-[#299B55]/40 disabled:opacity-50',
+    danger: 'bg-rose-600 text-white hover:bg-rose-700 focus:ring-rose-500/40 disabled:opacity-50',
+    outline: 'border border-border bg-card hover:bg-muted text-foreground focus:ring-[#263B70]/30',
+    ghost: 'bg-transparent hover:bg-muted text-foreground focus:ring-[#263B70]/30',
+  };
+  const sizes: Record<string, string> = {
+    sm: 'px-3 py-1.5 text-xs',
+    md: 'px-4 py-2 text-sm',
+    lg: 'px-5 py-2.5 text-base',
+  };
+  return (
+    <button
+      className={`inline-flex min-h-[38px] items-center justify-center gap-2 rounded-lg font-medium transition-colors focus:outline-none focus:ring-2 disabled:cursor-not-allowed ${variants[variant]} ${sizes[size]} ${className}`}
+      {...props}
+    >
+      {children}
+    </button>
+  );
+};
+
+export const Modal: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: React.ReactNode;
+}> = ({ open, onClose, title, children }) => {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-xl">
+        <div className="mb-4 flex items-center justify-between gap-2 border-b border-border pb-3">
+          <h3 className="text-lg font-bold">{title}</h3>
+          <button
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted"
+            aria-label="Close modal"
+          >
+            ✕
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+};
