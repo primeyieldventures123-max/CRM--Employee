@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Post,
@@ -61,8 +62,21 @@ export class PayrollController {
   }
 
   @Get('daily-bata')
-  getDailyBatas(@Query('employeeId') employeeId?: string) {
-    return this.payrollService.getDailyBatas(employeeId);
+  getDailyBatas(
+    @Query('employeeId') employeeId?: string,
+    @Query('month') month?: string,
+    @Query('year') year?: string,
+  ) {
+    return this.payrollService.getDailyBatas(
+      employeeId,
+      month ? Number(month) : undefined,
+      year ? Number(year) : undefined,
+    );
+  }
+
+  @Delete('daily-bata/:id')
+  deleteDailyBata(@Param('id') id: string) {
+    return this.payrollService.deleteDailyBata(id);
   }
 
   @Post('advances')
@@ -108,8 +122,34 @@ export class PayrollController {
   }
 
   @Get('advances')
-  getAllAdvances(@Query('employeeId') employeeId?: string) {
-    return this.payrollService.getAdvances(employeeId);
+  getAllAdvances(
+    @Query('employeeId') employeeId?: string,
+    @Query('month') month?: string,
+    @Query('year') year?: string,
+  ) {
+    return this.payrollService.getAdvances(
+      employeeId,
+      month ? Number(month) : undefined,
+      year ? Number(year) : undefined,
+    );
+  }
+
+  @Delete('advances/:id')
+  deleteAdvance(@Param('id') id: string) {
+    return this.payrollService.deleteAdvance(id);
+  }
+
+  @Get('transactions')
+  getTransactions(
+    @Query('employeeId') employeeId?: string,
+    @Query('month') month?: string,
+    @Query('year') year?: string,
+  ) {
+    return this.payrollService.getPaymentTransactions(
+      employeeId,
+      month ? Number(month) : undefined,
+      year ? Number(year) : undefined,
+    );
   }
 
   @Get('receipts')

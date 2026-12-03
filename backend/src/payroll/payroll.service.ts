@@ -220,15 +220,30 @@ export class PayrollService {
     });
   }
 
-  async getDailyBatas(employeeId?: string) {
+  async getDailyBatas(employeeId?: string, month?: number, year?: number) {
+    const where: any = {};
+    if (employeeId) where.employeeId = employeeId;
+    if (month && year) {
+      where.date = {
+        gte: new Date(Date.UTC(year, month - 1, 1)),
+        lte: new Date(Date.UTC(year, month, 0, 23, 59, 59)),
+      };
+    }
     return this.prisma.dailyBata.findMany({
-      where: employeeId ? { employeeId } : {},
+      where,
       include: {
         employee: { select: { id: true, employeeCode: true, fullName: true, designation: true } },
         receipt: true,
       },
       orderBy: { date: 'desc' },
     });
+  }
+
+  async deleteDailyBata(id: string) {
+    const existing = await this.prisma.dailyBata.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Daily bata record not found');
+    await this.prisma.dailyBata.delete({ where: { id } });
+    return { message: 'Daily bata deleted successfully' };
   }
 
   async issueAdvancePayment(
@@ -396,13 +411,44 @@ export class PayrollService {
     });
   }
 
-  async getAdvances(employeeId?: string) {
+  async getAdvances(employeeId?: string, month?: number, year?: number) {
+    const where: any = {};
+    if (employeeId) where.employeeId = employeeId;
+    if (month) where.month = month;
+    if (year) where.year = year;
+
     return this.prisma.advancePayment.findMany({
-      where: employeeId ? { employeeId } : {},
+      where,
       include: {
         employee: {
           select: { id: true, employeeCode: true, fullName: true, designation: true },
         },
+        receipt: true,
+      },
+      orderBy: { paymentDate: 'desc' },
+    });
+  }
+
+  async deleteAdvance(id: string) {
+    const existing = await this.prisma.advancePayment.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Advance payment not found');
+    await this.prisma.advancePayment.delete({ where: { id } });
+    return { message: 'Advance payment deleted successfully' };
+  }
+
+  async getPaymentTransactions(employeeId?: string, month?: number, year?: number) {
+    const where: any = {};
+    if (employeeId) where.employeeId = employeeId;
+    if (month && year) {
+      where.paymentDate = {
+        gte: new Date(Date.UTC(year, month - 1, 1)),
+        lte: new Date(Date.UTC(year, month, 0, 23, 59, 59)),
+      };
+    }
+    return this.prisma.paymentTransaction.findMany({
+      where,
+      include: {
+        employee: { select: { id: true, employeeCode: true, fullName: true, designation: true } },
         receipt: true,
       },
       orderBy: { paymentDate: 'desc' },

@@ -375,6 +375,7 @@ export class AttendanceService {
       }
 
       calendar.push({
+        id: att?.id || null,
         date: dateStr,
         status,
         clockIn: att?.clockIn || null,
@@ -383,6 +384,7 @@ export class AttendanceService {
         overtimeHours: att ? Number(att.overtimeHours) : 0,
         isLate: att?.isLate || false,
         lateMinutes: att?.lateMinutes || 0,
+        remarks: att?.remarks || null,
       });
     }
 

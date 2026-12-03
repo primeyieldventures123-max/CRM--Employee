@@ -50,22 +50,6 @@ export class CreateEmployeeDto {
 
   @IsOptional()
   @IsString()
-  bloodGroup?: string;
-
-  @IsOptional()
-  @IsString()
-  maritalStatus?: string;
-
-  @IsOptional()
-  @IsString()
-  govIdNumber?: string;
-
-  @IsOptional()
-  @IsString()
-  govIdPhotoUrl?: string;
-
-  @IsOptional()
-  @IsString()
   emergencyContactName?: string;
 
   @IsOptional()
