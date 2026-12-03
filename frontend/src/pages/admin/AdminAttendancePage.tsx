@@ -170,72 +170,73 @@ export const AdminAttendancePage: React.FC = () => {
         )}
       </div>
 
-      {/* Unified Attendance & Time Entries Table */}
-      <Card className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground">
-            <tr>
-              <th className="p-3">Date</th>
-              <th className="p-3">Employee</th>
-              <th className="p-3">Clock In</th>
-              <th className="p-3">Clock Out</th>
-              <th className="p-3">Working Hrs</th>
-              <th className="p-3">Overtime</th>
-              <th className="p-3">Late</th>
-              <th className="p-3">Status</th>
-              <th className="p-3 text-right">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {records.length === 0 ? (
-              <tr>
-                <td colSpan={9} className="p-6 text-center text-muted-foreground">
-                  No attendance records found.
-                </td>
-              </tr>
-            ) : (
-              records.map((r) => (
-                <tr key={r.id}>
-                  <td className="p-3">{new Date(r.date).toLocaleDateString('en-IN')}</td>
-                  <td className="p-3">
-                    <p className="font-medium">{r.employee?.fullName}</p>
-                    <p className="text-xs text-muted-foreground">{r.employee?.employeeCode}</p>
-                  </td>
-                  <td className="p-3">
+      {/* Unified Attendance & Time Entries Cards */}
+      {records.length === 0 ? (
+        <Card className="p-6 text-center text-sm text-muted-foreground">
+          No attendance records found.
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {records.map((r) => (
+            <Card key={r.id} className="p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-semibold text-sm">{r.employee?.fullName}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {r.employee?.employeeCode} • {new Date(r.date).toLocaleDateString('en-IN')}
+                  </p>
+                </div>
+                <Badge variant={r.status === 'PRESENT' ? 'success' : r.status === 'ABSENT' ? 'danger' : 'warning'}>
+                  {r.status}
+                </Badge>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 rounded-xl bg-muted/50 p-2.5 text-xs">
+                <div>
+                  <p className="text-[10px] uppercase text-muted-foreground">Clock In</p>
+                  <p className="mt-0.5 font-semibold">
                     {r.clockIn ? new Date(r.clockIn).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—'}
-                  </td>
-                  <td className="p-3">
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase text-muted-foreground">Clock Out</p>
+                  <p className="mt-0.5 font-semibold">
                     {r.clockOut ? new Date(r.clockOut).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—'}
-                  </td>
-                  <td className="p-3">{r.workingHours}h</td>
-                  <td className="p-3">{r.overtimeHours}h</td>
-                  <td className="p-3">{r.isLate ? `${r.lateMinutes}m` : '—'}</td>
-                  <td className="p-3">
-                    <Badge variant={r.status === 'PRESENT' ? 'success' : r.status === 'ABSENT' ? 'danger' : 'warning'}>
-                      {r.status}
-                    </Badge>
-                  </td>
-                  <td className="p-3 text-right">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        setEditItem({
-                          ...r,
-                          clockInStr: r.clockIn ? new Date(r.clockIn).toISOString().slice(11, 16) : '',
-                          clockOutStr: r.clockOut ? new Date(r.clockOut).toISOString().slice(11, 16) : '',
-                        })
-                      }
-                    >
-                      Edit
-                    </Button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </Card>
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase text-muted-foreground">Working</p>
+                  <p className="mt-0.5 font-semibold">{r.workingHours}h</p>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase text-muted-foreground">Overtime</p>
+                  <p className="mt-0.5 font-semibold">{r.overtimeHours}h</p>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase text-muted-foreground">Late</p>
+                  <p className="mt-0.5 font-semibold">{r.isLate ? `${r.lateMinutes}m` : '—'}</p>
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setEditItem({
+                      ...r,
+                      clockInStr: r.clockIn ? new Date(r.clockIn).toISOString().slice(11, 16) : '',
+                      clockOutStr: r.clockOut ? new Date(r.clockOut).toISOString().slice(11, 16) : '',
+                    })
+                  }
+                >
+                  Edit
+                </Button>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
 
       {/* Add Manual Attendance / Time Entry Modal */}
       <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add Attendance / Time Entry">

@@ -72,75 +72,70 @@ export const AdminLeavesPage: React.FC = () => {
           <Plus className="h-4 w-4" /> Record Leave
         </Button>
       </div>
-      <Card className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground">
-            <tr>
-              <th className="p-3">Employee</th>
-              <th className="p-3">Leave Type</th>
-              <th className="p-3">Dates</th>
-              <th className="p-3">Days</th>
-              <th className="p-3">Reason</th>
-              <th className="p-3">Status</th>
-              <th className="p-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {requests.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="p-6 text-center text-muted-foreground">
-                  No leave requests found.
-                </td>
-              </tr>
-            ) : (
-              requests.map((r) => (
-                <tr key={r.id}>
-                  <td className="p-3">
-                    <p className="font-medium">{r.employee?.fullName}</p>
-                    <p className="text-xs text-muted-foreground">{r.employee?.employeeCode}</p>
-                  </td>
-                  <td className="p-3">{r.leaveType?.name}</td>
-                  <td className="p-3 text-xs">
+      {requests.length === 0 ? (
+        <Card className="p-6 text-center text-sm text-muted-foreground">
+          No leave requests found.
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {requests.map((r) => (
+            <Card key={r.id} className="p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-semibold text-sm">{r.employee?.fullName}</p>
+                  <p className="text-xs text-muted-foreground">{r.employee?.employeeCode}</p>
+                </div>
+                <Badge
+                  variant={
+                    r.status === 'APPROVED'
+                      ? 'success'
+                      : r.status === 'REJECTED'
+                        ? 'danger'
+                        : 'warning'
+                  }
+                >
+                  {r.status}
+                </Badge>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted/50 p-2.5 text-xs">
+                <div>
+                  <p className="text-[10px] uppercase text-muted-foreground">Leave Type</p>
+                  <p className="mt-0.5 font-semibold">{r.leaveType?.name}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase text-muted-foreground">Days</p>
+                  <p className="mt-0.5 font-semibold">{r.totalDays}</p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-[10px] uppercase text-muted-foreground">Dates</p>
+                  <p className="mt-0.5 font-semibold">
                     {new Date(r.startDate).toLocaleDateString('en-IN')} –{' '}
                     {new Date(r.endDate).toLocaleDateString('en-IN')}
-                  </td>
-                  <td className="p-3">{r.totalDays}</td>
-                  <td className="p-3 max-w-xs truncate">{r.reason}</td>
-                  <td className="p-3">
-                    <Badge
-                      variant={
-                        r.status === 'APPROVED'
-                          ? 'success'
-                          : r.status === 'REJECTED'
-                            ? 'danger'
-                            : 'warning'
-                      }
-                    >
-                      {r.status}
-                    </Badge>
-                  </td>
-                  <td className="p-3 text-right space-x-2">
-                    {r.status === 'PENDING' && (
-                      <>
-                        <Button size="sm" onClick={() => handleApprove(r.id)}>
-                          Approve
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          onClick={() => setRejectItem(r)}
-                        >
-                          Reject
-                        </Button>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </Card>
+                  </p>
+                </div>
+                {r.reason && (
+                  <div className="col-span-2">
+                    <p className="text-[10px] uppercase text-muted-foreground">Reason</p>
+                    <p className="mt-0.5 text-foreground">{r.reason}</p>
+                  </div>
+                )}
+              </div>
+
+              {r.status === 'PENDING' && (
+                <div className="flex justify-end gap-2">
+                  <Button size="sm" onClick={() => handleApprove(r.id)}>
+                    Approve
+                  </Button>
+                  <Button size="sm" variant="danger" onClick={() => setRejectItem(r)}>
+                    Reject
+                  </Button>
+                </div>
+              )}
+            </Card>
+          ))}
+        </div>
+      )}
 
       <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Record Employee Leave">
         <form onSubmit={handleAddLeave} className="space-y-3">
