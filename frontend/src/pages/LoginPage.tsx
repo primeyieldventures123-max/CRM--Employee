@@ -9,7 +9,7 @@ import { api } from '../lib/api';
 import { Button, Card, Modal } from '../components/ui/Primitives';
 
 const loginSchema = z.object({
-  identifier: z.string().min(2, 'Enter your Email or Employee ID'),
+  email: z.string().email('Enter a valid Admin email'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
@@ -32,10 +32,10 @@ export const LoginPage: React.FC = () => {
   const onSubmit = async (data: LoginForm) => {
     setError('');
     try {
-      const user = await login(data.identifier, data.password);
-      navigate(user.role === 'ADMIN' ? '/admin' : '/employee');
+      await login(data.email, data.password);
+      navigate('/admin');
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Invalid credentials');
+      setError(err.response?.data?.message || 'Invalid admin credentials');
     }
   };
 
@@ -63,7 +63,7 @@ export const LoginPage: React.FC = () => {
           </div>
           <h1 className="text-xl font-bold sm:text-2xl">Sangamam Supermarket</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Employee Management & Payroll CRM
+            Admin Employee & Payroll CRM
           </p>
         </div>
 
@@ -76,19 +76,18 @@ export const LoginPage: React.FC = () => {
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium">
-              Email or Employee ID
-            </label>
+            <label className="mb-1 block text-sm font-medium">Admin Email</label>
             <div className="relative">
               <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <input
-                {...register('identifier')}
-                placeholder="admin@primeyield.com or EMP-0001"
-                className="w-full rounded-lg border border-border bg-background py-2.5 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                type="email"
+                {...register('email')}
+                placeholder="admin@sangamam.com"
+                className="w-full rounded-lg border border-border bg-background py-2.5 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#263B70]"
               />
             </div>
-            {errors.identifier && (
-              <p className="mt-1 text-xs text-rose-600">{errors.identifier.message}</p>
+            {errors.email && (
+              <p className="mt-1 text-xs text-rose-600">{errors.email.message}</p>
             )}
           </div>
 
@@ -100,7 +99,7 @@ export const LoginPage: React.FC = () => {
                 type="password"
                 {...register('password')}
                 placeholder="••••••••"
-                className="w-full rounded-lg border border-border bg-background py-2.5 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full rounded-lg border border-border bg-background py-2.5 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#263B70]"
               />
             </div>
             {errors.password && (
@@ -112,35 +111,34 @@ export const LoginPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setForgotOpen(true)}
-              className="text-xs font-medium text-blue-600 hover:underline"
+              className="text-xs font-medium text-[#263B70] hover:underline dark:text-blue-400"
             >
               Forgot password?
             </button>
           </div>
 
           <Button type="submit" disabled={isSubmitting} className="w-full">
-            {isSubmitting ? 'Signing in...' : 'Sign In'}
+            {isSubmitting ? 'Signing in...' : 'Sign In as Admin'}
           </Button>
         </form>
 
         <div className="mt-6 rounded-lg bg-muted p-3 text-xs text-muted-foreground">
-          <p className="font-semibold text-foreground">Demo Credentials:</p>
-          <p>Admin: admin@primeyield.com / Admin@123</p>
-          <p>Employee: EMP-0001 / Employee@123</p>
+          <p className="font-semibold text-foreground">Demo Admin Credentials:</p>
+          <p>admin@sangamam.com / Admin@123</p>
         </div>
       </Card>
 
-      <Modal open={forgotOpen} onClose={() => setForgotOpen(false)} title="Reset Password">
+      <Modal open={forgotOpen} onClose={() => setForgotOpen(false)} title="Reset Admin Password">
         <form onSubmit={handleForgot} className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Enter your registered email address to receive a password reset token.
+            Enter your registered Admin email to receive a password reset token.
           </p>
           <input
             type="email"
             required
             value={forgotEmail}
             onChange={(e) => setForgotEmail(e.target.value)}
-            placeholder="you@primeyield.com"
+            placeholder="admin@sangamam.com"
             className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
           />
           {forgotMsg && (

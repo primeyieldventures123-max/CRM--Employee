@@ -4,14 +4,14 @@ import {
   LayoutDashboard,
   Users,
   Clock,
+  Timer,
   CalendarDays,
-  Wallet,
+  Coins,
   Banknote,
-  FileBarChart,
-  Bell,
-  Settings,
-  UserCircle,
+  Wallet,
   History,
+  FileBarChart,
+  Settings,
   LogOut,
   Menu,
   X,
@@ -23,25 +23,14 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 
 const ADMIN_NAV = [
-  { label: 'Overview', path: '/admin', icon: LayoutDashboard },
+  { label: 'Dashboard', path: '/admin', icon: LayoutDashboard },
   { label: 'Employees', path: '/admin/employees', icon: Users },
-  { label: 'Attendance', path: '/admin/attendance', icon: Clock },
+  { label: 'Attendance & Time', path: '/admin/attendance', icon: Clock },
   { label: 'Leave Management', path: '/admin/leaves', icon: CalendarDays },
-  { label: 'Salary & Payroll', path: '/admin/payroll', icon: Wallet },
-  { label: 'Advance Payments', path: '/admin/advances', icon: Banknote },
+  { label: 'Payroll, Advances & Bata', path: '/admin/payroll', icon: Wallet },
+  { label: 'Payment History', path: '/admin/payments', icon: History },
   { label: 'Reports', path: '/admin/reports', icon: FileBarChart },
-  { label: 'Notifications', path: '/admin/notifications', icon: Bell },
   { label: 'Settings', path: '/admin/settings', icon: Settings },
-];
-
-const EMPLOYEE_NAV = [
-  { label: 'Home', path: '/employee', icon: LayoutDashboard },
-  { label: 'My Attendance', path: '/employee/attendance', icon: Clock },
-  { label: 'My Leaves', path: '/employee/leaves', icon: CalendarDays },
-  { label: 'My Salary', path: '/employee/salary', icon: Wallet },
-  { label: 'Payment History', path: '/employee/payments', icon: History },
-  { label: 'My Profile', path: '/employee/profile', icon: UserCircle },
-  { label: 'Notifications', path: '/employee/notifications', icon: Bell },
 ];
 
 export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -50,8 +39,6 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
   const location = useLocation();
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
-
-  const navItems = user?.role === 'ADMIN' ? ADMIN_NAV : EMPLOYEE_NAV;
 
   const handleLogout = async () => {
     await logout();
@@ -67,14 +54,12 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
           </div>
           <div className="min-w-0">
             <p className="truncate text-sm font-bold">Sangamam Supermarket</p>
-            <p className="truncate text-xs text-muted-foreground">
-              {user?.role === 'ADMIN' ? 'Admin Portal' : 'Employee Portal'}
-            </p>
+            <p className="truncate text-xs text-muted-foreground">Admin Portal</p>
           </div>
         </div>
 
         <nav className="space-y-1">
-          {navItems.map((item) => {
+          {ADMIN_NAV.map((item) => {
             const Icon = item.icon;
             const active = location.pathname === item.path;
             return (
@@ -99,9 +84,7 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
       <div className="space-y-2 border-t border-border pt-4">
         <div className="px-2 py-1">
           <p className="truncate text-sm font-semibold">{user?.fullName}</p>
-          <p className="truncate text-xs text-muted-foreground">
-            {user?.employeeCode || user?.email}
-          </p>
+          <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
         </div>
         <button
           onClick={handleLogout}
@@ -116,20 +99,15 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* Desktop Sidebar */}
       <aside className="hidden w-64 shrink-0 border-r border-border bg-card lg:block">
         <div className="sticky top-0 h-screen overflow-y-auto">
           <SidebarContent />
         </div>
       </aside>
 
-      {/* Mobile Drawer */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-black/50"
-            onClick={() => setDrawerOpen(false)}
-          />
+          <div className="fixed inset-0 bg-black/50" onClick={() => setDrawerOpen(false)} />
           <aside className="relative z-10 w-64 max-w-[80vw] bg-card shadow-xl">
             <button
               onClick={() => setDrawerOpen(false)}
@@ -143,7 +121,6 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
         </div>
       )}
 
-      {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border bg-card/95 px-4 py-3 backdrop-blur">
           <div className="flex items-center gap-3 min-w-0">
@@ -155,19 +132,17 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
               <Menu className="h-5 w-5" />
             </button>
             <h1 className="truncate text-base font-semibold sm:text-lg">
-              {navItems.find((n) => n.path === location.pathname)?.label || 'Dashboard'}
+              {ADMIN_NAV.find((n) => n.path === location.pathname)?.label || 'Dashboard'}
             </h1>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={toggleTheme}
-              className="rounded-lg border border-border p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-              aria-label="Toggle theme"
-            >
-              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
-          </div>
+          <button
+            onClick={toggleTheme}
+            className="rounded-lg border border-border p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+            aria-label="Toggle theme"
+          >
+            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
         </header>
 
         <main className="min-w-0 flex-1 p-4 sm:p-6">{children}</main>

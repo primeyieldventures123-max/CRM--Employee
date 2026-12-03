@@ -1,18 +1,13 @@
 import { Controller, Get, Query, Res, UseGuards } from '@nestjs/common';
 import { Response } from 'express';
-import { RoleType } from '@prisma/client';
 import { ReportsService } from './reports.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../common/guards/roles.guard';
-import { Roles } from '../common/decorators/roles.decorator';
-import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard)
 @Controller('reports')
 export class ReportsController {
   constructor(private reportsService: ReportsService) {}
 
-  @Roles(RoleType.ADMIN)
   @Get('admin/dashboard')
   getAdminDashboard(
     @Query('departmentId') departmentId?: string,
@@ -21,13 +16,33 @@ export class ReportsController {
     return this.reportsService.getAdminDashboard(departmentId, date);
   }
 
-  @Roles(RoleType.EMPLOYEE)
-  @Get('employee/dashboard')
-  getEmployeeDashboard(@CurrentUser() user: AuthUser) {
-    return this.reportsService.getEmployeeDashboard(user.id);
+  @Get('time-detail')
+  getTimeDetailReport(
+    @Query('period') period: 'weekly' | 'monthly' | 'yearly' = 'monthly',
+    @Query('employeeId') employeeId?: string,
+  ) {
+    return this.reportsService.getTimeDetailReport(period, employeeId);
   }
 
-  @Roles(RoleType.ADMIN)
+  @Get('employee-payment')
+  getEmployeePaymentReport(
+    @Query('period') period: 'weekly' | 'monthly' | 'yearly' = 'monthly',
+    @Query('employeeId') employeeId?: string,
+  ) {
+    return this.reportsService.getEmployeePaymentReport(period, employeeId);
+  }
+
+  @Get('company-payment')
+  getCompanyPaymentReport(
+    @Query('period') period: 'weekly' | 'monthly' | 'yearly' = 'monthly',
+    @Query('year') year?: string,
+  ) {
+    return this.reportsService.getCompanyPaymentReport(
+      period,
+      year ? Number(year) : undefined,
+    );
+  }
+
   @Get('payroll/excel')
   async exportPayrollExcel(
     @Query('month') month: string,

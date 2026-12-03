@@ -1,17 +1,12 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, MinLength } from 'class-validator';
 
 export class LoginDto {
-  @IsString()
-  @IsNotEmpty()
-  identifier!: string; // Email or Employee Code (e.g. EMP-0001)
+  @IsEmail()
+  email!: string;
 
   @IsString()
   @IsNotEmpty()
   password!: string;
-
-  @IsOptional()
-  @IsString()
-  role?: 'ADMIN' | 'EMPLOYEE';
 }
 
 export class RefreshTokenDto {
@@ -29,6 +24,16 @@ export class ResetPasswordDto {
   @IsString()
   @IsNotEmpty()
   token!: string;
+
+  @IsString()
+  @MinLength(6)
+  newPassword!: string;
+}
+
+export class ChangePasswordDto {
+  @IsString()
+  @IsNotEmpty()
+  currentPassword!: string;
 
   @IsString()
   @MinLength(6)

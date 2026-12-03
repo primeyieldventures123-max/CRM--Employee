@@ -7,11 +7,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum RoleType {
-  ADMIN
-  EMPLOYEE
-}
-
 enum EmploymentStatus {
   ACTIVE
   INACTIVE
@@ -23,17 +18,17 @@ enum AttendanceStatus {
   PRESENT
   ABSENT
   HALF_DAY
-  LEAVE_APPROVED
-  LEAVE_PENDING
+  LEAVE
   WEEKLY_OFF
   HOLIDAY
+  PERMISSION
+  WFH
 }
 
 enum LeaveStatus {
   PENDING
   APPROVED
   REJECTED
-  CANCELLED
 }
 
 enum ComponentType {
@@ -57,56 +52,36 @@ enum PayrollStatus {
 enum TransactionType {
   ADVANCE
   SALARY
+  DAILY_BATA
   BONUS
   ADJUSTMENT
 }
 
-enum NotificationType {
-  LEAVE_SUBMITTED
-  LEAVE_APPROVED
-  LEAVE_REJECTED
-  ATTENDANCE_UPDATE
-  ADVANCE_PAYMENT
-  SALARY_PAID
-  SALARY_SLIP_READY
-  SYSTEM
-}
-
-model Role {
-  id          String     @id @default(uuid())
-  name        RoleType   @unique
-  description String?
+model Branch {
+  id          String       @id @default(uuid())
+  name        String       @unique
+  code        String       @unique
+  address     String
+  phone       String?
+  isActive    Boolean      @default(true)
   admins      Admin[]
   employees   Employee[]
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
-}
-
-model Branch {
-  id           String        @id @default(uuid())
-  name         String        @unique
-  code         String        @unique
-  address      String
-  phone        String?
-  isActive     Boolean       @default(true)
-  admins       Admin[]
-  employees    Employee[]
-  departments  Department[]
-  holidays     Holiday[]
-  shifts       Shift[]
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  departments Department[]
+  holidays    Holiday[]
+  shifts      Shift[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 }
 
 model Department {
-  id          String     @id @default(uuid())
-  name        String
-  code        String
-  branchId    String
-  branch      Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  employees   Employee[]
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  id        String     @id @default(uuid())
+  name      String
+  code      String
+  branchId  String
+  branch    Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  employees Employee[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
 
   @@unique([name, branchId])
   @@index([branchId])
@@ -123,6 +98,7 @@ model Shift {
   branchId            String
   branch              Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
   employees           Employee[]
+  attendances         Attendance[]
   createdAt           DateTime   @default(now())
   updatedAt           DateTime   @updatedAt
 
@@ -130,38 +106,39 @@ model Shift {
 }
 
 model Admin {
-  id                 String               @id @default(uuid())
-  email              String               @unique
-  passwordHash       String
-  fullName           String
-  phone              String?
-  roleId             String
-  role               Role                 @relation(fields: [roleId], references: [id])
-  branchId           String?
-  branch             Branch?              @relation(fields: [branchId], references: [id])
-  isActive           Boolean              @default(true)
-  resetToken         String?
-  resetTokenExpiry   DateTime?
-  refreshTokens      RefreshToken[]
-  approvedLeaves     LeaveRequest[]       @relation("LeaveApprover")
-  issuedAdvances     AdvancePayment[]     @relation("AdvanceIssuer")
-  recordedPayments   PaymentTransaction[] @relation("PaymentRecorder")
-  attendanceEdits    Attendance[]         @relation("AttendanceEditor")
-  auditLogs          AuditLog[]
-  notifications      Notification[]
-  createdAt          DateTime             @default(now())
-  updatedAt          DateTime             @updatedAt
+  id                    String                 @id @default(uuid())
+  email                 String                 @unique
+  passwordHash          String
+  fullName              String
+  phone                 String?
+  branchId              String?
+  branch                Branch?                @relation(fields: [branchId], references: [id])
+  isActive              Boolean                @default(true)
+  resetToken            String?
+  resetTokenExpiry      DateTime?
+  refreshTokens         RefreshToken[]
+  leaveRecords          LeaveRecord[]          @relation("LeaveRecorder")
+  issuedAdvances        AdvancePayment[]       @relation("AdvanceIssuer")
+  issuedDailyBatas      DailyBata[]            @relation("DailyBataIssuer")
+  recordedPayments      PaymentTransaction[]   @relation("PaymentRecorder")
+  attendanceCorrections AttendanceCorrection[]
+  auditLogs             AuditLog[]
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
 }
 
 model Employee {
   id                    String               @id @default(uuid())
   employeeCode          String               @unique // e.g., EMP-0001
-  email                 String               @unique
-  passwordHash          String
+  email                 String?              @unique
   fullName              String
   phone                 String
   address               String?
   dateOfBirth           DateTime?
+  bloodGroup            String?
+  maritalStatus         String?
+  govIdNumber           String?
+  govIdPhotoUrl         String?
   profilePhotoUrl       String?
   emergencyContactName  String?
   emergencyContactPhone String?
@@ -169,8 +146,6 @@ model Employee {
   category              String               @default("FULL_TIME") // FULL_TIME, PART_TIME, CONTRACT
   joiningDate           DateTime
   status                EmploymentStatus     @default(ACTIVE)
-  roleId                String
-  role                  Role                 @relation(fields: [roleId], references: [id])
   branchId              String
   branch                Branch               @relation(fields: [branchId], references: [id])
   departmentId          String
@@ -178,18 +153,15 @@ model Employee {
   shiftId               String?
   shift                 Shift?               @relation(fields: [shiftId], references: [id])
   weeklyOffDays         Int[]                @default([0]) // 0 = Sunday, 6 = Saturday
-  resetToken            String?
-  resetTokenExpiry      DateTime?
-  refreshTokens         RefreshToken[]
   attendances           Attendance[]
-  leaveRequests         LeaveRequest[]
+  leaveRecords          LeaveRecord[]
   salaryStructure       SalaryStructure?
   payrolls              Payroll[]
+  dailyBatas            DailyBata[]
   advancePayments       AdvancePayment[]
   paymentTransactions   PaymentTransaction[]
   salarySlips           SalarySlip[]
   paymentReceipts       PaymentReceipt[]
-  notifications         Notification[]
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
 
@@ -199,57 +171,74 @@ model Employee {
 }
 
 model RefreshToken {
-  id         String    @id @default(uuid())
-  tokenHash  String    @unique
-  adminId    String?
-  admin      Admin?    @relation(fields: [adminId], references: [id], onDelete: Cascade)
-  employeeId String?
-  employee   Employee? @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  expiresAt  DateTime
-  revokedAt  DateTime?
-  createdAt  DateTime  @default(now())
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  adminId   String
+  admin     Admin     @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
 
   @@index([adminId])
-  @@index([employeeId])
 }
 
 model Attendance {
-  id              String           @id @default(uuid())
-  employeeId      String
-  employee        Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  date            DateTime         @db.Date
-  clockIn         DateTime?
-  clockOut        DateTime?
-  workingHours    Decimal          @default(0) @db.Decimal(5, 2)
-  status          AttendanceStatus @default(PRESENT)
-  isLate          Boolean          @default(false)
-  lateMinutes     Int              @default(0)
-  isEarlyLeave    Boolean          @default(false)
-  earlyMinutes    Int              @default(0)
-  isMissedOut     Boolean          @default(false)
-  notes           String?
-  editedByAdminId String?
-  editedByAdmin   Admin?           @relation("AttendanceEditor", fields: [editedByAdminId], references: [id])
-  editReason      String?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  id           String                 @id @default(uuid())
+  employeeId   String
+  employee     Employee               @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  shiftId      String?
+  shift        Shift?                 @relation(fields: [shiftId], references: [id])
+  date         DateTime               @db.Date
+  scheduledIn  DateTime?
+  scheduledOut DateTime?
+  clockIn      DateTime?
+  clockOut     DateTime?
+  breakMinutes Int                    @default(0)
+  workingHours Decimal                @default(0) @db.Decimal(5, 2)
+  overtimeHours Decimal               @default(0) @db.Decimal(5, 2)
+  status       AttendanceStatus       @default(PRESENT)
+  isLate       Boolean                @default(false)
+  lateMinutes  Int                    @default(0)
+  isEarlyLeave Boolean                @default(false)
+  earlyMinutes Int                    @default(0)
+  remarks      String?
+  corrections  AttendanceCorrection[]
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
 
   @@unique([employeeId, date])
   @@index([date])
   @@index([status])
 }
 
+model AttendanceCorrection {
+  id           String           @id @default(uuid())
+  attendanceId String
+  attendance   Attendance       @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+  adminId      String
+  admin        Admin            @relation(fields: [adminId], references: [id])
+  oldStatus    AttendanceStatus
+  newStatus    AttendanceStatus
+  oldClockIn   DateTime?
+  newClockIn   DateTime?
+  oldClockOut  DateTime?
+  newClockOut  DateTime?
+  reason       String
+  createdAt    DateTime         @default(now())
+
+  @@index([attendanceId])
+}
+
 model LeaveType {
-  id               String         @id @default(uuid())
-  name             String         @unique // e.g., Casual Leave, Sick Leave, Earned Leave, Unpaid Leave
-  code             String         @unique // CL, SL, EL, LWP
-  isPaid           Boolean        @default(true)
-  requiresDocument Boolean        @default(false)
-  description      String?
-  policies         LeavePolicy[]
-  requests         LeaveRequest[]
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  id           String        @id @default(uuid())
+  name         String        @unique
+  code         String        @unique
+  isPaid       Boolean       @default(true)
+  description  String?
+  policies     LeavePolicy[]
+  leaveRecords LeaveRecord[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
 }
 
 model LeavePolicy {
@@ -266,7 +255,7 @@ model LeavePolicy {
   @@unique([leaveTypeId, employeeCategory, year])
 }
 
-model LeaveRequest {
+model LeaveRecord {
   id                String      @id @default(uuid())
   employeeId        String
   employee          Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
@@ -275,13 +264,12 @@ model LeaveRequest {
   startDate         DateTime    @db.Date
   endDate           DateTime    @db.Date
   totalDays         Decimal     @db.Decimal(4, 1)
+  isPaid            Boolean     @default(true)
   reason            String
-  documentUrl       String?
-  status            LeaveStatus @default(PENDING)
-  reviewedByAdminId String?
-  reviewedByAdmin   Admin?      @relation("LeaveApprover", fields: [reviewedByAdminId], references: [id])
+  status            LeaveStatus @default(APPROVED)
+  recordedByAdminId String
+  recordedByAdmin   Admin       @relation("LeaveRecorder", fields: [recordedByAdminId], references: [id])
   rejectionReason   String?
-  reviewedAt        DateTime?
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
@@ -291,14 +279,14 @@ model LeaveRequest {
 }
 
 model Holiday {
-  id          String   @id @default(uuid())
-  name        String
-  date        DateTime @db.Date
-  branchId    String?
-  branch      Branch?  @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  isOptional  Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id         String   @id @default(uuid())
+  name       String
+  date       DateTime @db.Date
+  branchId   String?
+  branch     Branch?  @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  isOptional Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@unique([date, branchId])
 }
@@ -316,7 +304,7 @@ model SalaryStructure {
 
 model SalaryComponent {
   id                String           @id @default(uuid())
-  name              String           // e.g., HRA, Transport Allowance, PF, Professional Tax
+  name              String
   type              ComponentType
   amount            Decimal          @db.Decimal(12, 2)
   isPercentage      Boolean          @default(false)
@@ -332,10 +320,12 @@ model Payroll {
   id              String               @id @default(uuid())
   employeeId      String
   employee        Employee             @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  month           Int                  // 1-12
+  month           Int
   year            Int
   baseSalary      Decimal              @db.Decimal(12, 2)
   totalEarnings   Decimal              @default(0) @db.Decimal(12, 2)
+  overtimePay     Decimal              @default(0) @db.Decimal(12, 2)
+  totalDailyBata  Decimal              @default(0) @db.Decimal(12, 2)
   totalDeductions Decimal              @default(0) @db.Decimal(12, 2)
   netSalary       Decimal              @db.Decimal(12, 2)
   totalAdvances   Decimal              @default(0) @db.Decimal(12, 2)
@@ -352,6 +342,28 @@ model Payroll {
   @@unique([employeeId, month, year])
   @@index([month, year])
   @@index([status])
+}
+
+model DailyBata {
+  id              String          @id @default(uuid())
+  employeeId      String
+  employee        Employee        @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date            DateTime        @db.Date
+  amount          Decimal         @db.Decimal(12, 2)
+  paymentMode     PaymentMode
+  transactionId   String          @unique
+  description     String?
+  remarks         String?
+  month           Int
+  year            Int
+  issuedByAdminId String
+  issuedByAdmin   Admin           @relation("DailyBataIssuer", fields: [issuedByAdminId], references: [id])
+  receipt         PaymentReceipt?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([employeeId])
+  @@index([month, year])
 }
 
 model AdvancePayment {
@@ -419,6 +431,8 @@ model PaymentReceipt {
   employee             Employee            @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   advancePaymentId     String?             @unique
   advancePayment       AdvancePayment?     @relation(fields: [advancePaymentId], references: [id], onDelete: Cascade)
+  dailyBataId          String?             @unique
+  dailyBata            DailyBata?          @relation(fields: [dailyBataId], references: [id], onDelete: Cascade)
   paymentTransactionId String?             @unique
   paymentTransaction   PaymentTransaction? @relation(fields: [paymentTransactionId], references: [id], onDelete: Cascade)
   amount               Decimal             @db.Decimal(12, 2)
@@ -431,34 +445,17 @@ model PaymentReceipt {
   @@index([employeeId])
 }
 
-model Notification {
-  id         String           @id @default(uuid())
-  title      String
-  message    String
-  type       NotificationType
-  isRead     Boolean          @default(false)
-  adminId    String?
-  admin      Admin?           @relation(fields: [adminId], references: [id], onDelete: Cascade)
-  employeeId String?
-  employee   Employee?        @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  metadata   Json?
-  createdAt  DateTime         @default(now())
-
-  @@index([adminId, isRead])
-  @@index([employeeId, isRead])
-}
-
 model AuditLog {
-  id         String   @id @default(uuid())
-  adminId    String?
-  admin      Admin?   @relation(fields: [adminId], references: [id])
-  action     String
-  entity     String
-  entityId   String?
-  oldValues  Json?
-  newValues  Json?
-  ipAddress  String?
-  createdAt  DateTime @default(now())
+  id        String   @id @default(uuid())
+  adminId   String?
+  admin     Admin?   @relation(fields: [adminId], references: [id])
+  action    String
+  entity    String
+  entityId  String?
+  oldValues Json?
+  newValues Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
 
   @@index([entity, entityId])
   @@index([adminId])

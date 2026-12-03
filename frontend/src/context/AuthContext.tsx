@@ -1,49 +1,34 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useState } from 'react';
 import { api } from '../lib/api';
-import { getSocket } from '../lib/socket';
 
-export interface User {
+export interface AdminUser {
   id: string;
   email: string;
   fullName: string;
-  role: 'ADMIN' | 'EMPLOYEE';
   branchId?: string;
   branchName?: string;
-  employeeCode?: string;
-  designation?: string;
-  department?: string;
 }
 
 interface AuthContextType {
-  user: User | null;
+  user: AdminUser | null;
   loading: boolean;
-  login: (identifier: string, password: string) => Promise<User>;
+  login: (email: string, password: string) => Promise<AdminUser>;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(() => {
+  const [user, setUser] = useState<AdminUser | null>(() => {
     const saved = localStorage.getItem('user');
     return saved ? JSON.parse(saved) : null;
   });
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    if (user) {
-      const socket = getSocket();
-      if (!socket.connected) {
-        socket.connect();
-      }
-      socket.emit('join', { userId: user.id, role: user.role });
-    }
-  }, [user]);
-
-  const login = async (identifier: string, password: string): Promise<User> => {
+  const login = async (email: string, password: string): Promise<AdminUser> => {
     setLoading(true);
     try {
-      const res = await api.post('/auth/login', { identifier, password });
+      const res = await api.post('/auth/login', { email, password });
       localStorage.setItem('accessToken', res.data.accessToken);
       localStorage.setItem('refreshToken', res.data.refreshToken);
       localStorage.setItem('user', JSON.stringify(res.data.user));
@@ -66,7 +51,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem('accessToken');
     localStorage.removeItem('refreshToken');
     localStorage.removeItem('user');
-    getSocket().disconnect();
     setUser(null);
   };
 

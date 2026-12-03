@@ -3,14 +3,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import * as bcrypt from 'bcrypt';
-import { EmploymentStatus, RoleType } from '@prisma/client';
+import { EmploymentStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import {
-  CreateEmployeeDto,
-  UpdateEmployeeDto,
-  UpdateSelfProfileDto,
-} from './dto/employees.dto';
+import { CreateEmployeeDto, UpdateEmployeeDto } from './dto/employees.dto';
 
 @Injectable()
 export class EmployeesService {
@@ -31,40 +26,36 @@ export class EmployeesService {
   }
 
   async create(dto: CreateEmployeeDto, adminId: string) {
-    const existingEmail = await this.prisma.employee.findUnique({
-      where: { email: dto.email.toLowerCase() },
-    });
-    if (existingEmail) {
-      throw new BadRequestException('An employee with this email already exists');
-    }
-
-    const employeeRole = await this.prisma.role.findUnique({
-      where: { name: RoleType.EMPLOYEE },
-    });
-    if (!employeeRole) {
-      throw new BadRequestException('EMPLOYEE role not configured');
+    if (dto.email) {
+      const existingEmail = await this.prisma.employee.findUnique({
+        where: { email: dto.email.toLowerCase() },
+      });
+      if (existingEmail) {
+        throw new BadRequestException('An employee with this email already exists');
+      }
     }
 
     const employeeCode = await this.generateEmployeeCode();
-    const passwordHash = await bcrypt.hash(dto.password || 'Employee@123', 10);
 
-    const employee = await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       const created = await tx.employee.create({
         data: {
           employeeCode,
-          email: dto.email.toLowerCase(),
-          passwordHash,
+          email: dto.email ? dto.email.toLowerCase() : null,
           fullName: dto.fullName,
           phone: dto.phone,
           address: dto.address,
           dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : null,
+          bloodGroup: dto.bloodGroup,
+          maritalStatus: dto.maritalStatus,
+          govIdNumber: dto.govIdNumber,
+          govIdPhotoUrl: dto.govIdPhotoUrl,
           emergencyContactName: dto.emergencyContactName,
           emergencyContactPhone: dto.emergencyContactPhone,
           designation: dto.designation,
           category: dto.category || 'FULL_TIME',
           joiningDate: new Date(dto.joiningDate),
           status: EmploymentStatus.ACTIVE,
-          roleId: employeeRole.id,
           branchId: dto.branchId,
           departmentId: dto.departmentId,
           shiftId: dto.shiftId || null,
@@ -86,14 +77,12 @@ export class EmployeesService {
           action: 'CREATE_EMPLOYEE',
           entity: 'Employee',
           entityId: created.id,
-          newValues: { employeeCode, email: created.email, fullName: created.fullName },
+          newValues: { employeeCode, fullName: created.fullName },
         },
       });
 
       return created;
     });
-
-    return employee;
   }
 
   async findAll(query: {
@@ -136,18 +125,18 @@ export class EmployeesService {
         shift: true,
         salaryStructure: { include: { components: true } },
         attendances: { orderBy: { date: 'desc' }, take: 30 },
-        leaveRequests: {
+        leaveRecords: {
           include: { leaveType: true },
           orderBy: { createdAt: 'desc' },
           take: 20,
         },
         payrolls: { orderBy: [{ year: 'desc' }, { month: 'desc' }], take: 12 },
         advancePayments: { orderBy: { paymentDate: 'desc' }, take: 20 },
+        dailyBatas: { orderBy: { date: 'desc' }, take: 20 },
       },
     });
     if (!employee) throw new NotFoundException('Employee not found');
-    const { passwordHash, resetToken, ...safe } = employee;
-    return safe;
+    return employee;
   }
 
   async update(id: string, dto: UpdateEmployeeDto, adminId: string) {
@@ -156,7 +145,7 @@ export class EmployeesService {
 
     const { baseSalary, ...empData } = dto;
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       const emp = await tx.employee.update({
         where: { id },
         data: empData,
@@ -183,8 +172,6 @@ export class EmployeesService {
 
       return emp;
     });
-
-    return updated;
   }
 
   async deactivate(id: string, adminId: string) {
@@ -207,26 +194,6 @@ export class EmployeesService {
       });
 
       return updated;
-    });
-  }
-
-  async updateSelfProfile(employeeId: string, dto: UpdateSelfProfileDto) {
-    return this.prisma.employee.update({
-      where: { id: employeeId },
-      data: dto,
-      select: {
-        id: true,
-        employeeCode: true,
-        email: true,
-        fullName: true,
-        phone: true,
-        address: true,
-        emergencyContactName: true,
-        emergencyContactPhone: true,
-        profilePhotoUrl: true,
-        designation: true,
-        department: true,
-      },
     });
   }
 }

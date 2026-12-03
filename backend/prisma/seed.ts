@@ -1,37 +1,27 @@
-import { PrismaClient, RoleType, EmploymentStatus, PaymentMode, ComponentType, LeaveStatus, AttendanceStatus, PayrollStatus, TransactionType, NotificationType } from '@prisma/client';
+import {
+  PrismaClient,
+  EmploymentStatus,
+  PaymentMode,
+  ComponentType,
+} from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log('Seeding Supermarket CRM database...');
+  console.log('Seeding Sangamam Supermarket Admin-Only CRM database...');
 
-  // 1. Roles
-  const adminRole = await prisma.role.upsert({
-    where: { name: RoleType.ADMIN },
-    update: {},
-    create: { name: RoleType.ADMIN, description: 'Supermarket Administrator' },
-  });
-
-  const employeeRole = await prisma.role.upsert({
-    where: { name: RoleType.EMPLOYEE },
-    update: {},
-    create: { name: RoleType.EMPLOYEE, description: 'Supermarket Employee' },
-  });
-
-  // 2. Branch
   const mainBranch = await prisma.branch.upsert({
-    where: { code: 'PY-MAIN' },
+    where: { code: 'SGM-MAIN' },
     update: {},
     create: {
-      name: 'PrimeYield Main Supermarket',
-      code: 'PY-MAIN',
-      address: '123 Market Street, Indiranagar, Bengaluru 560038',
-      phone: '+91 80 4123 4567',
+      name: 'Sangamam Supermarket — Main Branch',
+      code: 'SGM-MAIN',
+      address: '123 Market Street, Chennai, Tamil Nadu 600001',
+      phone: '+91 44 4123 4567',
     },
   });
 
-  // 3. Departments
   const deptNames = [
     { name: 'Cashier & Billing', code: 'CASH' },
     { name: 'Fresh Produce', code: 'PROD' },
@@ -50,7 +40,6 @@ async function main() {
     departments[d.code] = dept.id;
   }
 
-  // 4. Shifts
   const generalShift = await prisma.shift.upsert({
     where: { name_branchId: { name: 'General Shift', branchId: mainBranch.id } },
     update: {},
@@ -65,50 +54,46 @@ async function main() {
     },
   });
 
-  // 5. Admin
   const adminPasswordHash = await bcrypt.hash('Admin@123', 10);
   const admin = await prisma.admin.upsert({
-    where: { email: 'admin@primeyield.com' },
+    where: { email: 'admin@sangamam.com' },
     update: {},
     create: {
-      email: 'admin@primeyield.com',
+      email: 'admin@sangamam.com',
       passwordHash: adminPasswordHash,
       fullName: 'Vikram Sharma',
       phone: '+91 98765 00001',
-      roleId: adminRole.id,
       branchId: mainBranch.id,
     },
   });
 
-  // 6. Employees
-  const empPasswordHash = await bcrypt.hash('Employee@123', 10);
   const employeesData = [
     {
       employeeCode: 'EMP-0001',
-      email: 'rahul@primeyield.com',
+      email: 'rahul@sangamam.com',
       fullName: 'Rahul Verma',
       phone: '+91 98765 11111',
-      address: '45 MG Road, Bengaluru',
+      address: '45 Anna Salai, Chennai',
       designation: 'Senior Cashier',
       departmentId: departments['CASH'],
       baseSalary: 25000,
     },
     {
       employeeCode: 'EMP-0002',
-      email: 'priya@primeyield.com',
+      email: 'priya@sangamam.com',
       fullName: 'Priya Nair',
       phone: '+91 98765 22222',
-      address: '12 Koramangala 4th Block, Bengaluru',
+      address: '12 T. Nagar, Chennai',
       designation: 'Produce Supervisor',
       departmentId: departments['PROD'],
       baseSalary: 22000,
     },
     {
       employeeCode: 'EMP-0003',
-      email: 'amit@primeyield.com',
+      email: 'amit@sangamam.com',
       fullName: 'Amit Patel',
       phone: '+91 98765 33333',
-      address: '88 HSR Layout, Bengaluru',
+      address: '88 Adyar, Chennai',
       designation: 'Inventory Lead',
       departmentId: departments['INV'],
       baseSalary: 28000,
@@ -123,7 +108,6 @@ async function main() {
       create: {
         employeeCode: e.employeeCode,
         email: e.email,
-        passwordHash: empPasswordHash,
         fullName: e.fullName,
         phone: e.phone,
         address: e.address,
@@ -131,7 +115,6 @@ async function main() {
         category: 'FULL_TIME',
         joiningDate: new Date('2025-01-15T00:00:00Z'),
         status: EmploymentStatus.ACTIVE,
-        roleId: employeeRole.id,
         branchId: mainBranch.id,
         departmentId: e.departmentId,
         shiftId: generalShift.id,
@@ -140,7 +123,6 @@ async function main() {
     });
     createdEmployees.push(emp);
 
-    // Salary Structure
     await prisma.salaryStructure.upsert({
       where: { employeeId: emp.id },
       update: {},
@@ -157,28 +139,20 @@ async function main() {
     });
   }
 
-  // 7. Leave Types & Policies
   const currentYear = new Date().getFullYear();
   const leaveTypesData = [
-    { name: 'Casual Leave', code: 'CL', isPaid: true, requiresDocument: false, quota: 12, carry: 2 },
-    { name: 'Sick Leave', code: 'SL', isPaid: true, requiresDocument: true, quota: 10, carry: 0 },
-    { name: 'Earned Leave', code: 'EL', isPaid: true, requiresDocument: false, quota: 15, carry: 5 },
-    { name: 'Leave Without Pay', code: 'LWP', isPaid: false, requiresDocument: false, quota: 30, carry: 0 },
+    { name: 'Casual Leave', code: 'CL', isPaid: true, quota: 12, carry: 2 },
+    { name: 'Sick Leave', code: 'SL', isPaid: true, quota: 10, carry: 0 },
+    { name: 'Earned Leave', code: 'EL', isPaid: true, quota: 15, carry: 5 },
+    { name: 'Leave Without Pay', code: 'LWP', isPaid: false, quota: 30, carry: 0 },
   ];
 
-  const leaveTypeMap: Record<string, string> = {};
   for (const lt of leaveTypesData) {
     const createdLt = await prisma.leaveType.upsert({
       where: { code: lt.code },
       update: {},
-      create: {
-        name: lt.name,
-        code: lt.code,
-        isPaid: lt.isPaid,
-        requiresDocument: lt.requiresDocument,
-      },
+      create: { name: lt.name, code: lt.code, isPaid: lt.isPaid },
     });
-    leaveTypeMap[lt.code] = createdLt.id;
 
     await prisma.leavePolicy.upsert({
       where: {
@@ -199,18 +173,6 @@ async function main() {
     });
   }
 
-  // 8. Sample Holiday
-  await prisma.holiday.upsert({
-    where: { date_branchId: { date: new Date(`${currentYear}-01-26T00:00:00Z`), branchId: mainBranch.id } },
-    update: {},
-    create: {
-      name: 'Republic Day',
-      date: new Date(`${currentYear}-01-26T00:00:00Z`),
-      branchId: mainBranch.id,
-    },
-  });
-
-  // 9. Sample Advance Payment & Receipt for EMP-0001
   const rahul = createdEmployees[0];
   const now = new Date();
   const month = now.getMonth() + 1;

@@ -3,10 +3,8 @@ import { createParamDecorator, ExecutionContext } from '@nestjs/common';
 export interface AuthUser {
   id: string;
   email: string;
-  role: 'ADMIN' | 'EMPLOYEE';
   branchId?: string | null;
   fullName: string;
-  employeeCode?: string;
 }
 
 export const CurrentUser = createParamDecorator(

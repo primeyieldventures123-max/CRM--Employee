@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -8,14 +9,12 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { LeaveStatus, RoleType } from '@prisma/client';
+import { LeaveStatus } from '@prisma/client';
 import { LeavesService } from './leaves.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../common/guards/roles.guard';
-import { Roles } from '../common/decorators/roles.decorator';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard)
 @Controller('leaves')
 export class LeavesController {
   constructor(private leavesService: LeavesService) {}
@@ -25,13 +24,11 @@ export class LeavesController {
     return this.leavesService.getLeaveTypes();
   }
 
-  @Roles(RoleType.ADMIN)
   @Post('types')
   createLeaveType(@Body() body: any) {
     return this.leavesService.createLeaveType(body);
   }
 
-  @Roles(RoleType.ADMIN)
   @Post('policies')
   upsertPolicy(@Body() body: any) {
     return this.leavesService.upsertLeavePolicy(body);
@@ -42,49 +39,25 @@ export class LeavesController {
     return this.leavesService.getHolidays(branchId);
   }
 
-  @Roles(RoleType.ADMIN)
   @Post('holidays')
   createHoliday(@Body() body: { name: string; date: string; branchId?: string }) {
     return this.leavesService.createHoliday(body);
   }
 
-  @Roles(RoleType.EMPLOYEE)
-  @Get('me/balance')
-  getMyBalance(@CurrentUser() user: AuthUser, @Query('year') year?: string) {
-    return this.leavesService.getEmployeeLeaveBalance(
-      user.id,
-      year ? Number(year) : undefined,
-    );
+  @Post()
+  createLeaveRecord(@CurrentUser() user: AuthUser, @Body() body: any) {
+    return this.leavesService.createLeaveRecord(user.id, body);
   }
 
-  @Roles(RoleType.EMPLOYEE)
-  @Post('me/apply')
-  applyLeave(@CurrentUser() user: AuthUser, @Body() body: any) {
-    return this.leavesService.applyLeave(user.id, body);
-  }
-
-  @Roles(RoleType.EMPLOYEE)
-  @Get('me/requests')
-  getMyRequests(@CurrentUser() user: AuthUser) {
-    return this.leavesService.getMyRequests(user.id);
-  }
-
-  @Roles(RoleType.EMPLOYEE)
-  @Patch('me/requests/:id/cancel')
-  cancelMyRequest(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return this.leavesService.cancelMyRequest(id, user.id);
-  }
-
-  @Roles(RoleType.ADMIN)
   @Get()
-  findAllAdmin(
+  findAll(
     @Query('status') status?: LeaveStatus,
     @Query('departmentId') departmentId?: string,
+    @Query('employeeId') employeeId?: string,
   ) {
-    return this.leavesService.findAllAdmin(status, departmentId);
+    return this.leavesService.findAll(status, departmentId, employeeId);
   }
 
-  @Roles(RoleType.ADMIN)
   @Get('employee/:employeeId/balance')
   getEmployeeBalance(
     @Param('employeeId') employeeId: string,
@@ -96,18 +69,22 @@ export class LeavesController {
     );
   }
 
-  @Roles(RoleType.ADMIN)
   @Patch(':id/review')
-  reviewRequest(
+  reviewRecord(
     @Param('id') id: string,
     @CurrentUser() user: AuthUser,
     @Body() body: { decision: 'APPROVED' | 'REJECTED'; rejectionReason?: string },
   ) {
-    return this.leavesService.reviewRequest(
+    return this.leavesService.reviewRecord(
       id,
       user.id,
       body.decision,
       body.rejectionReason,
     );
+  }
+
+  @Delete(':id')
+  deleteRecord(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.leavesService.deleteRecord(id, user.id);
   }
 }

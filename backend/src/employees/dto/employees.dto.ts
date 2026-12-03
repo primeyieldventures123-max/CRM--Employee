@@ -29,8 +29,40 @@ export class CreateEmployeeDto {
   address?: string;
 
   @IsOptional()
+  @IsString()
+  bloodGroup?: string;
+
+  @IsOptional()
+  @IsString()
+  maritalStatus?: string;
+
+  @IsOptional()
+  @IsString()
+  govIdNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  govIdPhotoUrl?: string;
+
+  @IsOptional()
   @IsDateString()
   dateOfBirth?: string;
+
+  @IsOptional()
+  @IsString()
+  bloodGroup?: string;
+
+  @IsOptional()
+  @IsString()
+  maritalStatus?: string;
+
+  @IsOptional()
+  @IsString()
+  govIdNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  govIdPhotoUrl?: string;
 
   @IsOptional()
   @IsString()
@@ -92,6 +124,22 @@ export class UpdateEmployeeDto {
 
   @IsOptional()
   @IsString()
+  bloodGroup?: string;
+
+  @IsOptional()
+  @IsString()
+  maritalStatus?: string;
+
+  @IsOptional()
+  @IsString()
+  govIdNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  govIdPhotoUrl?: string;
+
+  @IsOptional()
+  @IsString()
   emergencyContactName?: string;
 
   @IsOptional()
@@ -137,6 +185,22 @@ export class UpdateSelfProfileDto {
   @IsOptional()
   @IsString()
   address?: string;
+
+  @IsOptional()
+  @IsString()
+  bloodGroup?: string;
+
+  @IsOptional()
+  @IsString()
+  maritalStatus?: string;
+
+  @IsOptional()
+  @IsString()
+  govIdNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  govIdPhotoUrl?: string;
 
   @IsOptional()
   @IsString()
