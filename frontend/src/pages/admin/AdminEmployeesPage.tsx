@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Search, UserX, Pencil } from 'lucide-react';
 import { api, formatINR } from '../../lib/api';
-import { Badge, Button, Card, Modal } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Modal, Pagination } from '../../components/ui/Primitives';
 import { AttendanceCalendar, CalendarDay } from '../../components/AttendanceCalendar';
 
 export const AdminEmployeesPage: React.FC = () => {
@@ -9,6 +9,9 @@ export const AdminEmployeesPage: React.FC = () => {
   const [departments, setDepartments] = useState<any[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
   const [search, setSearch] = useState('');
+  const [deptFilter, setDeptFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [editEmp, setEditEmp] = useState<any>(null);
   const [calendarEmp, setCalendarEmp] = useState<any>(null);
@@ -35,7 +38,13 @@ export const AdminEmployeesPage: React.FC = () => {
 
   const load = async () => {
     const [empRes, deptRes, branchRes] = await Promise.all([
-      api.get('/employees', { params: search ? { search } : {} }),
+      api.get('/employees', {
+        params: {
+          ...(search ? { search } : {}),
+          ...(deptFilter ? { departmentId: deptFilter } : {}),
+          ...(statusFilter ? { status: statusFilter } : {}),
+        },
+      }),
       api.get('/settings/departments'),
       api.get('/settings/branches'),
     ]);
@@ -53,7 +62,7 @@ export const AdminEmployeesPage: React.FC = () => {
 
   useEffect(() => {
     load();
-  }, [search]);
+  }, [search, deptFilter, statusFilter]);
 
   useEffect(() => {
     if (!calendarEmp) return;
@@ -111,14 +120,35 @@ export const AdminEmployeesPage: React.FC = () => {
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, ID, email..."
-            className="w-full rounded-lg border border-border bg-card py-2 pl-9 pr-3 text-sm"
-          />
+        <div className="flex flex-wrap flex-1 items-center gap-2">
+          <div className="relative flex-1 min-w-[200px] max-w-xs">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by name, ID, phone..."
+              className="w-full rounded-lg border border-border bg-card py-2 pl-9 pr-3 text-sm"
+            />
+          </div>
+          <select
+            value={deptFilter}
+            onChange={(e) => setDeptFilter(e.target.value)}
+            className="rounded-lg border border-border bg-card px-3 py-2 text-sm"
+          >
+            <option value="">All Departments</option>
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>{d.name}</option>
+            ))}
+          </select>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="rounded-lg border border-border bg-card px-3 py-2 text-sm"
+          >
+            <option value="">All Status</option>
+            <option value="ACTIVE">Active</option>
+            <option value="INACTIVE">Inactive</option>
+          </select>
         </div>
         <Button onClick={() => setModalOpen(true)}>
           <Plus className="h-4 w-4" /> Add Employee
@@ -144,7 +174,7 @@ export const AdminEmployeesPage: React.FC = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {employees.map((emp) => (
+            {employees.slice((page - 1) * 10, page * 10).map((emp) => (
               <tr key={emp.id} className="hover:bg-muted/30">
                 <td className="p-3 font-mono text-xs">{emp.employeeCode}</td>
                 <td className="p-3">
@@ -240,6 +270,7 @@ export const AdminEmployeesPage: React.FC = () => {
           </tbody>
         </table>
       </Card>
+      <Pagination page={page} total={employees.length} onChange={setPage} />
 
       {/* Mobile Cards */}
       <div className="space-y-3 md:hidden">
@@ -281,6 +312,7 @@ export const AdminEmployeesPage: React.FC = () => {
           </Card>
         ))}
       </div>
+      <Pagination page={page} total={employees.length} onChange={setPage} />
 
       <Modal
         open={!!calendarEmp}

@@ -35,6 +35,15 @@ export class SettingsController {
     return this.prisma.shift.findMany({ orderBy: { name: 'asc' } });
   }
 
+  @Get('audit-logs')
+  getAuditLogs() {
+    return this.prisma.auditLog.findMany({
+      include: { admin: { select: { fullName: true, email: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    });
+  }
+
   @Post('shifts')
   createShift(
     @Body()

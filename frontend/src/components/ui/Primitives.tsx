@@ -90,3 +90,28 @@ export const Modal: React.FC<{
     </div>
   );
 };
+
+export const Pagination: React.FC<{
+  page: number;
+  total: number;
+  pageSize?: number;
+  onChange: (p: number) => void;
+}> = ({ page, total, pageSize = 10, onChange }) => {
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  if (total <= pageSize) return null;
+  return (
+    <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
+      <span>
+        Page {page} of {totalPages} ({total} total)
+      </span>
+      <div className="flex gap-2">
+        <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => onChange(page - 1)}>
+          Prev
+        </Button>
+        <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => onChange(page + 1)}>
+          Next
+        </Button>
+      </div>
+    </div>
+  );
+};

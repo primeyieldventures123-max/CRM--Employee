@@ -6,6 +6,8 @@ import { Badge, Button, Card, Modal } from '../../components/ui/Primitives';
 export const AdminAttendancePage: React.FC = () => {
   const [records, setRecords] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
+  const [dateFilter, setDateFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkDate, setBulkDate] = useState(new Date().toISOString().slice(0, 10));
   const [addOpen, setAddOpen] = useState(false);
@@ -24,7 +26,12 @@ export const AdminAttendancePage: React.FC = () => {
 
   const load = async () => {
     const [attRes, empRes] = await Promise.all([
-      api.get('/attendance'),
+      api.get('/attendance', {
+        params: {
+          ...(dateFilter ? { date: dateFilter } : {}),
+          ...(statusFilter ? { status: statusFilter } : {}),
+        },
+      }),
       api.get('/employees'),
     ]);
     setRecords(attRes.data);
@@ -36,7 +43,7 @@ export const AdminAttendancePage: React.FC = () => {
 
   useEffect(() => {
     load();
-  }, []);
+  }, [dateFilter, statusFilter]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) =>
@@ -133,6 +140,35 @@ export const AdminAttendancePage: React.FC = () => {
           })}
         </div>
       </Card>
+
+      {/* Filters */}
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="date"
+          value={dateFilter}
+          onChange={(e) => setDateFilter(e.target.value)}
+          className="rounded-lg border border-border bg-card px-3 py-1.5 text-sm"
+        />
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="rounded-lg border border-border bg-card px-3 py-1.5 text-sm"
+        >
+          <option value="">All Statuses</option>
+          <option value="PRESENT">Present</option>
+          <option value="ABSENT">Absent</option>
+          <option value="HALF_DAY">Half Day</option>
+          <option value="LEAVE">Leave</option>
+          <option value="PERMISSION">Permission</option>
+          <option value="WEEKLY_OFF">Weekly Off</option>
+          <option value="HOLIDAY">Holiday</option>
+        </select>
+        {(dateFilter || statusFilter) && (
+          <Button size="sm" variant="ghost" onClick={() => { setDateFilter(''); setStatusFilter(''); }}>
+            Clear Filters
+          </Button>
+        )}
+      </div>
 
       {/* Unified Attendance & Time Entries Table */}
       <Card className="overflow-x-auto">
