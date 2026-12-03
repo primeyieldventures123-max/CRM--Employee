@@ -92,11 +92,11 @@ export const AdminReportsPage: React.FC = () => {
               Company Payment Report ({period.toUpperCase()} — {year})
             </h2>
             <p className="text-xs text-muted-foreground">
-              Overall supermarket payroll, advances, daily bata & pending balances
+              Overall supermarket payroll, advances & pending balances
             </p>
           </div>
           {companyReport && (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="rounded-lg border border-border p-3">
                 <p className="text-xs text-muted-foreground">Net Payroll</p>
                 <p className="text-lg font-bold">{formatINR(companyReport.totalNetPayroll)}</p>
@@ -104,10 +104,6 @@ export const AdminReportsPage: React.FC = () => {
               <div className="rounded-lg border border-border p-3">
                 <p className="text-xs text-muted-foreground">Total Advances</p>
                 <p className="text-lg font-bold text-orange-600">{formatINR(companyReport.totalAdvances)}</p>
-              </div>
-              <div className="rounded-lg border border-border p-3">
-                <p className="text-xs text-muted-foreground">Total Daily Bata</p>
-                <p className="text-lg font-bold text-blue-600">{formatINR(companyReport.totalDailyBata)}</p>
               </div>
               <div className="rounded-lg border border-border p-3">
                 <p className="text-xs text-muted-foreground">Pending Balance</p>

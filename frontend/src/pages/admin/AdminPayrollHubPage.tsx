@@ -2,10 +2,9 @@ import React, { useState } from 'react';
 import { Button } from '../../components/ui/Primitives';
 import { AdminPayrollPage } from './AdminPayrollPage';
 import { AdminAdvancesPage } from './AdminAdvancesPage';
-import { AdminDailyBataPage } from './AdminDailyBataPage';
 
 export const AdminPayrollHubPage: React.FC = () => {
-  const [tab, setTab] = useState<'payroll' | 'advances' | 'bata'>('payroll');
+  const [tab, setTab] = useState<'payroll' | 'advances'>('payroll');
 
   return (
     <div className="space-y-4">
@@ -24,18 +23,10 @@ export const AdminPayrollHubPage: React.FC = () => {
         >
           Salary Advances
         </Button>
-        <Button
-          size="sm"
-          variant={tab === 'bata' ? 'primary' : 'outline'}
-          onClick={() => setTab('bata')}
-        >
-          Daily Bata
-        </Button>
       </div>
 
       {tab === 'payroll' && <AdminPayrollPage />}
       {tab === 'advances' && <AdminAdvancesPage />}
-      {tab === 'bata' && <AdminDailyBataPage />}
     </div>
   );
 };

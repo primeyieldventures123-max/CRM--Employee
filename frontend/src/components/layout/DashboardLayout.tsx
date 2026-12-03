@@ -27,7 +27,7 @@ const ADMIN_NAV = [
   { label: 'Employees', path: '/admin/employees', icon: Users },
   { label: 'Attendance & Time', path: '/admin/attendance', icon: Clock },
   { label: 'Leave Management', path: '/admin/leaves', icon: CalendarDays },
-  { label: 'Payroll, Advances & Bata', path: '/admin/payroll', icon: Wallet },
+  { label: 'Payroll & Advances', path: '/admin/payroll', icon: Wallet },
   { label: 'Payment History', path: '/admin/payments', icon: History },
   { label: 'Reports', path: '/admin/reports', icon: FileBarChart },
   { label: 'Settings', path: '/admin/settings', icon: Settings },

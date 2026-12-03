@@ -1,15 +1,39 @@
 import React, { useEffect, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { api } from '../../lib/api';
 import { Badge, Button, Card, Modal } from '../../components/ui/Primitives';
 
 export const AdminLeavesPage: React.FC = () => {
   const [requests, setRequests] = useState<any[]>([]);
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [leaveTypes, setLeaveTypes] = useState<any[]>([]);
+  const [addOpen, setAddOpen] = useState(false);
+  const [addForm, setAddForm] = useState({
+    employeeId: '',
+    leaveTypeId: '',
+    startDate: new Date().toISOString().slice(0, 10),
+    endDate: new Date().toISOString().slice(0, 10),
+    reason: '',
+  });
   const [rejectItem, setRejectItem] = useState<any>(null);
   const [rejectionReason, setRejectionReason] = useState('');
 
   const load = async () => {
-    const res = await api.get('/leaves');
+    const [res, empRes, typeRes] = await Promise.all([
+      api.get('/leaves'),
+      api.get('/employees'),
+      api.get('/leaves/types'),
+    ]);
     setRequests(res.data);
+    setEmployees(empRes.data);
+    setLeaveTypes(typeRes.data);
+    if (empRes.data[0] && !addForm.employeeId) {
+      setAddForm((f) => ({
+        ...f,
+        employeeId: empRes.data[0].id,
+        leaveTypeId: typeRes.data[0]?.id || '',
+      }));
+    }
   };
 
   useEffect(() => {
@@ -33,8 +57,21 @@ export const AdminLeavesPage: React.FC = () => {
     load();
   };
 
+  const handleAddLeave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await api.post('/leaves', addForm);
+    setAddOpen(false);
+    setAddForm((f) => ({ ...f, reason: '' }));
+    load();
+  };
+
   return (
     <div className="space-y-4">
+      <div className="flex justify-end">
+        <Button onClick={() => setAddOpen(true)}>
+          <Plus className="h-4 w-4" /> Record Leave
+        </Button>
+      </div>
       <Card className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground">
@@ -104,6 +141,62 @@ export const AdminLeavesPage: React.FC = () => {
           </tbody>
         </table>
       </Card>
+
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Record Employee Leave">
+        <form onSubmit={handleAddLeave} className="space-y-3">
+          <select
+            required
+            value={addForm.employeeId}
+            onChange={(e) => setAddForm({ ...addForm, employeeId: e.target.value })}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+          >
+            {employees.map((emp) => (
+              <option key={emp.id} value={emp.id}>
+                {emp.fullName} ({emp.employeeCode})
+              </option>
+            ))}
+          </select>
+          <select
+            required
+            value={addForm.leaveTypeId}
+            onChange={(e) => setAddForm({ ...addForm, leaveTypeId: e.target.value })}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+          >
+            {leaveTypes.map((lt) => (
+              <option key={lt.id} value={lt.id}>
+                {lt.name} ({lt.isPaid ? 'Paid' : 'Unpaid'})
+              </option>
+            ))}
+          </select>
+          <div className="grid grid-cols-2 gap-3">
+            <input
+              required
+              type="date"
+              value={addForm.startDate}
+              onChange={(e) => setAddForm({ ...addForm, startDate: e.target.value })}
+              className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
+            />
+            <input
+              required
+              type="date"
+              value={addForm.endDate}
+              onChange={(e) => setAddForm({ ...addForm, endDate: e.target.value })}
+              className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
+            />
+          </div>
+          <textarea
+            required
+            rows={2}
+            placeholder="Reason"
+            value={addForm.reason}
+            onChange={(e) => setAddForm({ ...addForm, reason: e.target.value })}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+          />
+          <Button type="submit" className="w-full">
+            Save Leave Record
+          </Button>
+        </form>
+      </Modal>
 
       <Modal open={!!rejectItem} onClose={() => setRejectItem(null)} title="Reject Leave Request">
         <form onSubmit={handleReject} className="space-y-3">

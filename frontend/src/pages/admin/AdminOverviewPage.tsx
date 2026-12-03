@@ -94,7 +94,7 @@ export const AdminOverviewPage: React.FC = () => {
           <Plus className="h-4 w-4" /> Mark Today's Attendance
         </Button>
         <Button size="sm" variant="accent" onClick={() => navigate('/admin/payroll')}>
-          <Plus className="h-4 w-4" /> Payroll, Advances & Bata
+          <Plus className="h-4 w-4" /> Payroll & Advances
         </Button>
         <Button size="sm" variant="outline" onClick={() => navigate('/admin/employees')}>
           <Plus className="h-4 w-4" /> Manage Employees
