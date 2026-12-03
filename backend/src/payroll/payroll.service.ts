@@ -59,6 +59,9 @@ export class PayrollService {
       include: { salaryStructure: { include: { components: true } } },
     });
 
+    const startDate = new Date(Date.UTC(year, month - 1, 1));
+    const endDate = new Date(Date.UTC(year, month, 0));
+
     const results = [];
     for (const emp of employees) {
       if (!emp.salaryStructure) continue;
@@ -71,7 +74,19 @@ export class PayrollService {
         .filter((c) => c.type === ComponentType.DEDUCTION)
         .reduce((s, c) => s + Number(c.amount), 0);
 
-      const netSalary = baseSalary + earnings - deductions;
+      const attendances = await this.prisma.attendance.findMany({
+        where: { employeeId: emp.id, date: { gte: startDate, lte: endDate } },
+      });
+      const totalOvertimeHrs = attendances.reduce((s, a) => s + Number(a.overtimeHours), 0);
+      const hourlyRate = baseSalary / 240; // 30 days * 8 hrs
+      const overtimePay = Math.round(totalOvertimeHrs * hourlyRate * 100) / 100;
+
+      const dailyBatas = await this.prisma.dailyBata.findMany({
+        where: { employeeId: emp.id, month, year },
+      });
+      const totalDailyBata = dailyBatas.reduce((s, b) => s + Number(b.amount), 0);
+
+      const netSalary = baseSalary + earnings + overtimePay + totalDailyBata - deductions;
 
       const advances = await this.prisma.advancePayment.findMany({
         where: { employeeId: emp.id, month, year },
@@ -94,6 +109,8 @@ export class PayrollService {
         update: {
           baseSalary,
           totalEarnings: earnings,
+          overtimePay,
+          totalDailyBata,
           totalDeductions: deductions,
           netSalary,
           totalAdvances,
@@ -107,6 +124,8 @@ export class PayrollService {
           year,
           baseSalary,
           totalEarnings: earnings,
+          overtimePay,
+          totalDailyBata,
           totalDeductions: deductions,
           netSalary,
           totalAdvances,
@@ -117,7 +136,6 @@ export class PayrollService {
         },
       });
 
-      // Ensure SalarySlip exists
       const slipNumber = `SLIP-${year}${String(month).padStart(2, '0')}-${emp.employeeCode}`;
       await this.prisma.salarySlip.upsert({
         where: { payrollId: payroll.id },
@@ -135,6 +153,82 @@ export class PayrollService {
     }
 
     return results;
+  }
+
+  async issueDailyBata(
+    adminId: string,
+    adminName: string,
+    data: {
+      employeeId: string;
+      date: string;
+      amount: number;
+      paymentMode: PaymentMode;
+      description?: string;
+      remarks?: string;
+    },
+  ) {
+    if (data.amount <= 0) {
+      throw new BadRequestException('Daily bata amount must be greater than zero');
+    }
+
+    const bataDate = new Date(data.date);
+    const month = bataDate.getMonth() + 1;
+    const year = bataDate.getFullYear();
+    const transactionId = `BATA-${year}${String(month).padStart(2, '0')}-${Date.now().toString().slice(-6)}`;
+    const receiptNumber = `RCPT-${year}-${Date.now().toString().slice(-6)}`;
+
+    return this.prisma.$transaction(async (tx) => {
+      const bata = await tx.dailyBata.create({
+        data: {
+          employeeId: data.employeeId,
+          date: bataDate,
+          amount: data.amount,
+          paymentMode: data.paymentMode,
+          transactionId,
+          description: data.description,
+          remarks: data.remarks,
+          month,
+          year,
+          issuedByAdminId: adminId,
+        },
+      });
+
+      const receipt = await tx.paymentReceipt.create({
+        data: {
+          receiptNumber,
+          employeeId: data.employeeId,
+          dailyBataId: bata.id,
+          amount: data.amount,
+          paymentMode: data.paymentMode,
+          paymentDate: bataDate,
+          transactionId,
+          authorizedBy: adminName,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          adminId,
+          action: 'ISSUE_DAILY_BATA',
+          entity: 'DailyBata',
+          entityId: bata.id,
+          newValues: { employeeId: data.employeeId, amount: data.amount, transactionId },
+        },
+      });
+
+      return { bata, receipt };
+    });
+  }
+
+  async getDailyBatas(employeeId?: string) {
+    return this.prisma.dailyBata.findMany({
+      where: employeeId ? { employeeId } : {},
+      include: {
+        employee: { select: { id: true, employeeCode: true, fullName: true, designation: true } },
+        receipt: true,
+      },
+      orderBy: { date: 'desc' },
+    });
   }
 
   async issueAdvancePayment(
@@ -186,7 +280,6 @@ export class PayrollService {
         },
       });
 
-      // Update payroll if already processed for this month
       const payroll = await tx.payroll.findUnique({
         where: { employeeId_month_year: { employeeId: data.employeeId, month, year } },
       });
@@ -271,11 +364,7 @@ export class PayrollService {
 
       const updatedPayroll = await tx.payroll.update({
         where: { id: payroll.id },
-        data: {
-          totalPaid: newPaid,
-          remainingAmount: newRemaining,
-          status,
-        },
+        data: { totalPaid: newPaid, remainingAmount: newRemaining, status },
       });
 
       return { transaction: txRecord, receipt, payroll: updatedPayroll };
@@ -324,15 +413,13 @@ export class PayrollService {
     return this.prisma.paymentReceipt.findMany({
       where: employeeId ? { employeeId } : {},
       include: {
-        employee: {
-          select: { id: true, employeeCode: true, fullName: true },
-        },
+        employee: { select: { id: true, employeeCode: true, fullName: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
   }
 
-  async downloadSalarySlipPdf(payrollId: string, requesterId: string, role: 'ADMIN' | 'EMPLOYEE') {
+  async downloadSalarySlipPdf(payrollId: string) {
     const payroll = await this.prisma.payroll.findUnique({
       where: { id: payrollId },
       include: {
@@ -346,9 +433,6 @@ export class PayrollService {
       },
     });
     if (!payroll) throw new NotFoundException('Payroll not found');
-    if (role === 'EMPLOYEE' && payroll.employeeId !== requesterId) {
-      throw new BadRequestException('Unauthorized access to salary slip');
-    }
 
     const monthNames = [
       'January', 'February', 'March', 'April', 'May', 'June',
@@ -384,19 +468,23 @@ export class PayrollService {
     });
   }
 
-  async downloadReceiptPdf(receiptId: string, requesterId: string, role: 'ADMIN' | 'EMPLOYEE') {
+  async downloadReceiptPdf(receiptId: string) {
     const receipt = await this.prisma.paymentReceipt.findUnique({
       where: { id: receiptId },
       include: {
         employee: true,
         advancePayment: true,
+        dailyBata: true,
         paymentTransaction: true,
       },
     });
     if (!receipt) throw new NotFoundException('Receipt not found');
-    if (role === 'EMPLOYEE' && receipt.employeeId !== requesterId) {
-      throw new BadRequestException('Unauthorized access to receipt');
-    }
+
+    const typeLabel = receipt.advancePaymentId
+      ? 'Advance Payment'
+      : receipt.dailyBataId
+        ? 'Daily Bata'
+        : 'Salary Payment';
 
     return this.pdfService.generatePaymentReceiptPdf({
       receiptNumber: receipt.receiptNumber,
@@ -408,9 +496,10 @@ export class PayrollService {
       paymentDate: receipt.paymentDate,
       description:
         receipt.advancePayment?.description ||
+        receipt.dailyBata?.description ||
         receipt.paymentTransaction?.description,
       authorizedBy: receipt.authorizedBy,
-      typeLabel: receipt.advancePaymentId ? 'Advance Payment' : 'Salary Payment',
+      typeLabel,
     });
   }
 }

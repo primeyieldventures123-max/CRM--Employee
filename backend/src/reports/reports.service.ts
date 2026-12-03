@@ -21,10 +21,10 @@ export class ReportsService {
     const [
       totalEmployees,
       todayAttendances,
-      pendingLeaves,
       approvedLeavesToday,
       payrolls,
       advances,
+      dailyBatas,
       recentAttendance,
       recentLeaves,
       recentTransactions,
@@ -36,13 +36,7 @@ export class ReportsService {
           employee: departmentId ? { departmentId } : undefined,
         },
       }),
-      this.prisma.leaveRequest.count({
-        where: {
-          status: LeaveStatus.PENDING,
-          employee: departmentId ? { departmentId } : undefined,
-        },
-      }),
-      this.prisma.leaveRequest.count({
+      this.prisma.leaveRecord.count({
         where: {
           status: LeaveStatus.APPROVED,
           startDate: { lte: targetDate },
@@ -64,6 +58,13 @@ export class ReportsService {
           employee: departmentId ? { departmentId } : undefined,
         },
       }),
+      this.prisma.dailyBata.findMany({
+        where: {
+          month,
+          year,
+          employee: departmentId ? { departmentId } : undefined,
+        },
+      }),
       this.prisma.attendance.findMany({
         where: departmentId ? { employee: { departmentId } } : {},
         include: {
@@ -72,7 +73,7 @@ export class ReportsService {
         orderBy: { createdAt: 'desc' },
         take: 6,
       }),
-      this.prisma.leaveRequest.findMany({
+      this.prisma.leaveRecord.findMany({
         where: departmentId ? { employee: { departmentId } } : {},
         include: {
           leaveType: true,
@@ -92,14 +93,28 @@ export class ReportsService {
     ]);
 
     const presentToday = todayAttendances.filter(
-      (a) => a.status === AttendanceStatus.PRESENT || a.status === AttendanceStatus.HALF_DAY,
+      (a) => a.status === AttendanceStatus.PRESENT || a.status === AttendanceStatus.WFH,
     ).length;
     const absentToday = todayAttendances.filter(
       (a) => a.status === AttendanceStatus.ABSENT,
     ).length;
+    const halfDaysToday = todayAttendances.filter(
+      (a) => a.status === AttendanceStatus.HALF_DAY,
+    ).length;
+    const lateArrivalsToday = todayAttendances.filter((a) => a.isLate).length;
+    const earlyDeparturesToday = todayAttendances.filter((a) => a.isEarlyLeave).length;
+    const totalWorkingHoursToday = todayAttendances.reduce(
+      (s, a) => s + Number(a.workingHours),
+      0,
+    );
+    const totalOvertimeToday = todayAttendances.reduce(
+      (s, a) => s + Number(a.overtimeHours),
+      0,
+    );
 
     const totalMonthlyPayroll = payrolls.reduce((s, p) => s + Number(p.netSalary), 0);
     const totalAdvancesPaid = advances.reduce((s, a) => s + Number(a.amount), 0);
+    const totalDailyBata = dailyBatas.reduce((s, b) => s + Number(b.amount), 0);
     const pendingSalaryPayments = payrolls.reduce((s, p) => s + Number(p.remainingAmount), 0);
 
     return {
@@ -108,9 +123,14 @@ export class ReportsService {
         presentToday,
         absentToday,
         onLeaveToday: approvedLeavesToday,
-        pendingLeaveRequests: pendingLeaves,
+        lateArrivalsToday,
+        earlyDeparturesToday,
+        halfDaysToday,
+        totalWorkingHoursToday: Math.round(totalWorkingHoursToday * 100) / 100,
+        totalOvertimeToday: Math.round(totalOvertimeToday * 100) / 100,
         totalMonthlyPayroll,
         totalAdvancesPaid,
+        totalDailyBata,
         pendingSalaryPayments,
       },
       recentAttendance,
@@ -119,87 +139,96 @@ export class ReportsService {
     };
   }
 
-  async getEmployeeDashboard(employeeId: string) {
+  async getTimeDetailReport(period: 'weekly' | 'monthly' | 'yearly', employeeId?: string) {
     const now = new Date();
-    const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    let startDate: Date;
+    if (period === 'weekly') {
+      startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    } else if (period === 'yearly') {
+      startDate = new Date(Date.UTC(now.getFullYear(), 0, 1));
+    } else {
+      startDate = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
+    }
+
+    return this.prisma.attendance.findMany({
+      where: {
+        date: { gte: startDate, lte: now },
+        ...(employeeId ? { employeeId } : {}),
+      },
+      include: {
+        employee: {
+          select: {
+            employeeCode: true,
+            fullName: true,
+            department: { select: { name: true } },
+          },
+        },
+      },
+      orderBy: [{ date: 'desc' }],
+    });
+  }
+
+  async getEmployeePaymentReport(
+    period: 'weekly' | 'monthly' | 'yearly' = 'monthly',
+    employeeId?: string,
+  ) {
+    const now = new Date();
     const month = now.getMonth() + 1;
     const year = now.getFullYear();
 
-    const [
-      employee,
-      todayAttendance,
-      monthAttendances,
-      pendingLeaves,
-      currentPayroll,
-      monthAdvances,
-      recentSlips,
-      recentReceipts,
-    ] = await Promise.all([
-      this.prisma.employee.findUnique({
-        where: { id: employeeId },
-        include: { department: true, shift: true, salaryStructure: true },
-      }),
-      this.prisma.attendance.findUnique({
-        where: { employeeId_date: { employeeId, date: today } },
-      }),
-      this.prisma.attendance.findMany({
-        where: {
-          employeeId,
-          date: {
-            gte: new Date(Date.UTC(year, month - 1, 1)),
-            lte: new Date(Date.UTC(year, month, 0)),
+    const where: any = {};
+    if (employeeId) where.employeeId = employeeId;
+    if (period === 'weekly' || period === 'monthly') {
+      where.month = month;
+      where.year = year;
+    } else {
+      where.year = year;
+    }
+
+    return this.prisma.payroll.findMany({
+      where,
+      include: {
+        employee: {
+          select: {
+            employeeCode: true,
+            fullName: true,
+            designation: true,
+            department: { select: { name: true } },
           },
         },
-      }),
-      this.prisma.leaveRequest.count({
-        where: { employeeId, status: LeaveStatus.PENDING },
-      }),
-      this.prisma.payroll.findUnique({
-        where: { employeeId_month_year: { employeeId, month, year } },
-      }),
-      this.prisma.advancePayment.findMany({
-        where: { employeeId, month, year },
-      }),
-      this.prisma.salarySlip.findMany({
-        where: { employeeId },
-        orderBy: [{ year: 'desc' }, { month: 'desc' }],
-        take: 5,
-      }),
-      this.prisma.paymentReceipt.findMany({
-        where: { employeeId },
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-      }),
+      },
+      orderBy: [{ year: 'desc' }, { month: 'desc' }],
+    });
+  }
+
+  async getCompanyPaymentReport(
+    period: 'weekly' | 'monthly' | 'yearly' = 'monthly',
+    year?: number,
+  ) {
+    const now = new Date();
+    const y = year || now.getFullYear();
+    const m = now.getMonth() + 1;
+
+    const filter: any = { year: y };
+    if (period === 'weekly' || period === 'monthly') {
+      filter.month = m;
+    }
+
+    const [payrolls, advances, dailyBatas] = await Promise.all([
+      this.prisma.payroll.findMany({ where: filter }),
+      this.prisma.advancePayment.findMany({ where: filter }),
+      this.prisma.dailyBata.findMany({ where: filter }),
     ]);
 
-    const baseSalary = Number(employee?.salaryStructure?.baseSalary || 0);
-    const totalAdvances = monthAdvances.reduce((s, a) => s + Number(a.amount), 0);
-    const remainingSalary = currentPayroll
-      ? Number(currentPayroll.remainingAmount)
-      : Math.max(0, baseSalary - totalAdvances);
-
     return {
-      employee: {
-        fullName: employee?.fullName,
-        employeeCode: employee?.employeeCode,
-        designation: employee?.designation,
-        department: employee?.department?.name,
-        shift: employee?.shift,
-      },
-      todayAttendance,
-      monthlySummary: {
-        presentDays: monthAttendances.filter((a) => a.status === AttendanceStatus.PRESENT).length,
-        halfDays: monthAttendances.filter((a) => a.status === AttendanceStatus.HALF_DAY).length,
-        totalHours: monthAttendances.reduce((s, a) => s + Number(a.workingHours), 0),
-      },
-      pendingLeaves,
-      salarySummary: {
-        baseSalary,
-        totalAdvances,
-        remainingSalary,
-      },
-      recentSlips,
-      recentReceipts,
+      year: y,
+      totalBaseSalary: payrolls.reduce((s, p) => s + Number(p.baseSalary), 0),
+      totalOvertimePay: payrolls.reduce((s, p) => s + Number(p.overtimePay), 0),
+      totalDailyBata: dailyBatas.reduce((s, b) => s + Number(b.amount), 0),
+      totalAdvances: advances.reduce((s, a) => s + Number(a.amount), 0),
+      totalNetPayroll: payrolls.reduce((s, p) => s + Number(p.netSalary), 0),
+      totalPaid: payrolls.reduce((s, p) => s + Number(p.totalPaid), 0),
+      totalPending: payrolls.reduce((s, p) => s + Number(p.remainingAmount), 0),
     };
   }
 
@@ -218,6 +247,8 @@ export class ReportsService {
       { header: 'Department', key: 'dept', width: 20 },
       { header: 'Base Salary', key: 'base', width: 15 },
       { header: 'Earnings', key: 'earnings', width: 15 },
+      { header: 'Overtime Pay', key: 'overtime', width: 15 },
+      { header: 'Daily Bata', key: 'bata', width: 15 },
       { header: 'Deductions', key: 'deductions', width: 15 },
       { header: 'Net Salary', key: 'net', width: 15 },
       { header: 'Advances', key: 'advances', width: 15 },
@@ -233,6 +264,8 @@ export class ReportsService {
         dept: p.employee.department.name,
         base: Number(p.baseSalary),
         earnings: Number(p.totalEarnings),
+        overtime: Number(p.overtimePay),
+        bata: Number(p.totalDailyBata),
         deductions: Number(p.totalDeductions),
         net: Number(p.netSalary),
         advances: Number(p.totalAdvances),

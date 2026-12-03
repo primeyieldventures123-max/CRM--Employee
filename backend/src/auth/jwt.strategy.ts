@@ -7,7 +7,6 @@ import { AuthUser } from '../common/decorators/current-user.decorator';
 export interface JwtPayload {
   sub: string;
   email: string;
-  role: 'ADMIN' | 'EMPLOYEE';
 }
 
 @Injectable()
@@ -21,44 +20,18 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload): Promise<AuthUser> {
-    if (payload.role === 'ADMIN') {
-      const admin = await this.prisma.admin.findUnique({
-        where: { id: payload.sub },
-        select: { id: true, email: true, fullName: true, branchId: true, isActive: true },
-      });
-      if (!admin || !admin.isActive) {
-        throw new UnauthorizedException('Admin account is inactive or not found');
-      }
-      return {
-        id: admin.id,
-        email: admin.email,
-        role: 'ADMIN',
-        branchId: admin.branchId,
-        fullName: admin.fullName,
-      };
-    }
-
-    const employee = await this.prisma.employee.findUnique({
+    const admin = await this.prisma.admin.findUnique({
       where: { id: payload.sub },
-      select: {
-        id: true,
-        email: true,
-        fullName: true,
-        branchId: true,
-        employeeCode: true,
-        status: true,
-      },
+      select: { id: true, email: true, fullName: true, branchId: true, isActive: true },
     });
-    if (!employee || employee.status === 'INACTIVE' || employee.status === 'TERMINATED') {
-      throw new UnauthorizedException('Employee account is inactive or not found');
+    if (!admin || !admin.isActive) {
+      throw new UnauthorizedException('Admin account is inactive or not found');
     }
     return {
-      id: employee.id,
-      email: employee.email,
-      role: 'EMPLOYEE',
-      branchId: employee.branchId,
-      fullName: employee.fullName,
-      employeeCode: employee.employeeCode,
+      id: admin.id,
+      email: admin.email,
+      branchId: admin.branchId,
+      fullName: admin.fullName,
     };
   }
 }

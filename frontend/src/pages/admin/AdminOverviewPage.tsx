@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Users,
   UserCheck,
@@ -7,11 +8,13 @@ import {
   Wallet,
   Banknote,
   Clock,
+  Plus,
 } from 'lucide-react';
 import { api, formatINR } from '../../lib/api';
-import { Card, Badge } from '../../components/ui/Primitives';
+import { Card, Badge, Button } from '../../components/ui/Primitives';
 
 export const AdminOverviewPage: React.FC = () => {
+  const navigate = useNavigate();
   const [data, setData] = useState<any>(null);
   const [departments, setDepartments] = useState<any[]>([]);
   const [departmentId, setDepartmentId] = useState('');
@@ -43,14 +46,23 @@ export const AdminOverviewPage: React.FC = () => {
 
   const s = data?.stats || {};
   const cards = [
-    { label: 'Total Employees', value: s.totalEmployees ?? 0, icon: Users, color: 'text-blue-600' },
-    { label: 'Present Today', value: s.presentToday ?? 0, icon: UserCheck, color: 'text-emerald-600' },
+    { label: 'Total Employees', value: s.totalEmployees ?? 0, icon: Users, color: 'text-[#263B70]' },
+    { label: 'Present Today', value: s.presentToday ?? 0, icon: UserCheck, color: 'text-[#299B55]' },
     { label: 'Absent Today', value: s.absentToday ?? 0, icon: UserX, color: 'text-rose-600' },
     { label: 'On Leave Today', value: s.onLeaveToday ?? 0, icon: CalendarClock, color: 'text-sky-600' },
-    { label: 'Pending Leaves', value: s.pendingLeaveRequests ?? 0, icon: Clock, color: 'text-amber-600' },
+    { label: 'Late Arrivals', value: s.lateArrivalsToday ?? 0, icon: Clock, color: 'text-purple-600' },
     { label: 'Monthly Payroll', value: formatINR(s.totalMonthlyPayroll), icon: Wallet, color: 'text-indigo-600' },
     { label: 'Advances Paid', value: formatINR(s.totalAdvancesPaid), icon: Banknote, color: 'text-orange-600' },
     { label: 'Pending Salary', value: formatINR(s.pendingSalaryPayments), icon: Wallet, color: 'text-rose-600' },
+  ];
+
+  const totalAtt = Math.max(1, (s.presentToday ?? 0) + (s.absentToday ?? 0) + (s.onLeaveToday ?? 0) + (s.halfDaysToday ?? 0));
+  const bars = [
+    { label: 'Present', count: s.presentToday ?? 0, color: 'bg-[#299B55]' },
+    { label: 'Late', count: s.lateArrivalsToday ?? 0, color: 'bg-purple-600' },
+    { label: 'Half Day', count: s.halfDaysToday ?? 0, color: 'bg-orange-500' },
+    { label: 'Absent', count: s.absentToday ?? 0, color: 'bg-rose-500' },
+    { label: 'On Leave', count: s.onLeaveToday ?? 0, color: 'bg-blue-500' },
   ];
 
   return (
@@ -59,7 +71,7 @@ export const AdminOverviewPage: React.FC = () => {
         <div>
           <h2 className="text-xl font-bold">Store Overview</h2>
           <p className="text-sm text-muted-foreground">
-            Real-time supermarket workforce, attendance & payroll metrics
+            Real-time Sangamam Supermarket workforce, attendance & payroll metrics
           </p>
         </div>
         <select
@@ -76,6 +88,19 @@ export const AdminOverviewPage: React.FC = () => {
         </select>
       </div>
 
+      {/* Quick Actions */}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={() => navigate('/admin/attendance')}>
+          <Plus className="h-4 w-4" /> Mark Today's Attendance
+        </Button>
+        <Button size="sm" variant="accent" onClick={() => navigate('/admin/payroll')}>
+          <Plus className="h-4 w-4" /> Payroll, Advances & Bata
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => navigate('/admin/employees')}>
+          <Plus className="h-4 w-4" /> Manage Employees
+        </Button>
+      </div>
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((c) => {
           const Icon = c.icon;
@@ -90,6 +115,27 @@ export const AdminOverviewPage: React.FC = () => {
           );
         })}
       </div>
+
+      {/* Attendance Breakdown Chart */}
+      <Card className="p-5 space-y-3">
+        <h3 className="font-semibold">Today's Attendance Breakdown</h3>
+        <div className="space-y-2.5">
+          {bars.map((b) => (
+            <div key={b.label} className="space-y-1">
+              <div className="flex justify-between text-xs">
+                <span className="font-medium">{b.label}</span>
+                <span className="text-muted-foreground">{b.count}</span>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className={`h-full rounded-full ${b.color}`}
+                  style={{ width: `${Math.min(100, Math.round((b.count / totalAtt) * 100))}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card className="p-4">
@@ -119,10 +165,10 @@ export const AdminOverviewPage: React.FC = () => {
         </Card>
 
         <Card className="p-4">
-          <h3 className="mb-3 font-semibold">Recent Leave Requests</h3>
+          <h3 className="mb-3 font-semibold">Recent Leave Records</h3>
           <div className="space-y-2.5">
             {(data?.recentLeaves || []).length === 0 ? (
-              <p className="text-sm text-muted-foreground">No leave requests yet.</p>
+              <p className="text-sm text-muted-foreground">No leave records yet.</p>
             ) : (
               data.recentLeaves.map((l: any) => (
                 <div

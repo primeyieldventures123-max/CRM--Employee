@@ -21,7 +21,6 @@ export class LeavesService {
     name: string;
     code: string;
     isPaid: boolean;
-    requiresDocument?: boolean;
     description?: string;
     annualQuota?: number;
     maxCarryForward?: number;
@@ -33,7 +32,6 @@ export class LeavesService {
           name: data.name,
           code: data.code.toUpperCase(),
           isPaid: data.isPaid,
-          requiresDocument: data.requiresDocument ?? false,
           description: data.description,
         },
       });
@@ -69,10 +67,7 @@ export class LeavesService {
           year,
         },
       },
-      update: {
-        annualQuota: data.annualQuota,
-        maxCarryForward: data.maxCarryForward,
-      },
+      update: { annualQuota: data.annualQuota, maxCarryForward: data.maxCarryForward },
       create: {
         leaveTypeId: data.leaveTypeId,
         employeeCategory: data.employeeCategory,
@@ -85,9 +80,7 @@ export class LeavesService {
 
   async getEmployeeLeaveBalance(employeeId: string, year?: number) {
     const y = year || new Date().getFullYear();
-    const employee = await this.prisma.employee.findUnique({
-      where: { id: employeeId },
-    });
+    const employee = await this.prisma.employee.findUnique({ where: { id: employeeId } });
     if (!employee) throw new NotFoundException('Employee not found');
 
     const policies = await this.prisma.leavePolicy.findMany({
@@ -95,23 +88,17 @@ export class LeavesService {
       include: { leaveType: true },
     });
 
-    const requests = await this.prisma.leaveRequest.findMany({
+    const records = await this.prisma.leaveRecord.findMany({
       where: {
         employeeId,
-        startDate: {
-          gte: new Date(Date.UTC(y, 0, 1)),
-          lte: new Date(Date.UTC(y, 11, 31)),
-        },
-        status: { in: [LeaveStatus.APPROVED, LeaveStatus.PENDING] },
+        startDate: { gte: new Date(Date.UTC(y, 0, 1)), lte: new Date(Date.UTC(y, 11, 31)) },
+        status: LeaveStatus.APPROVED,
       },
     });
 
     return policies.map((p) => {
-      const used = requests
-        .filter((r) => r.leaveTypeId === p.leaveTypeId && r.status === LeaveStatus.APPROVED)
-        .reduce((sum, r) => sum + Number(r.totalDays), 0);
-      const pending = requests
-        .filter((r) => r.leaveTypeId === p.leaveTypeId && r.status === LeaveStatus.PENDING)
+      const used = records
+        .filter((r) => r.leaveTypeId === p.leaveTypeId)
         .reduce((sum, r) => sum + Number(r.totalDays), 0);
 
       return {
@@ -121,20 +108,21 @@ export class LeavesService {
         isPaid: p.leaveType.isPaid,
         annualQuota: p.annualQuota,
         used,
-        pending,
         remaining: Math.max(0, p.annualQuota - used),
       };
     });
   }
 
-  async applyLeave(
-    employeeId: string,
+  async createLeaveRecord(
+    adminId: string,
     data: {
+      employeeId: string;
       leaveTypeId: string;
       startDate: string;
       endDate: string;
+      isPaid?: boolean;
       reason: string;
-      documentUrl?: string;
+      status?: LeaveStatus;
     },
   ) {
     const start = new Date(data.startDate);
@@ -146,61 +134,48 @@ export class LeavesService {
     const totalDays =
       Math.floor((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
 
-    const overlapping = await this.prisma.leaveRequest.findFirst({
-      where: {
-        employeeId,
-        status: { in: [LeaveStatus.PENDING, LeaveStatus.APPROVED] },
-        startDate: { lte: end },
-        endDate: { gte: start },
-      },
+    const leaveType = await this.prisma.leaveType.findUnique({
+      where: { id: data.leaveTypeId },
     });
-    if (overlapping) {
-      throw new BadRequestException('You already have a leave request for these dates');
-    }
+    if (!leaveType) throw new NotFoundException('Leave type not found');
 
-    return this.prisma.leaveRequest.create({
-      data: {
-        employeeId,
-        leaveTypeId: data.leaveTypeId,
-        startDate: start,
-        endDate: end,
-        totalDays,
-        reason: data.reason,
-        documentUrl: data.documentUrl,
-        status: LeaveStatus.PENDING,
-      },
-      include: { leaveType: true },
-    });
-  }
+    return this.prisma.$transaction(async (tx) => {
+      const record = await tx.leaveRecord.create({
+        data: {
+          employeeId: data.employeeId,
+          leaveTypeId: data.leaveTypeId,
+          startDate: start,
+          endDate: end,
+          totalDays,
+          isPaid: data.isPaid ?? leaveType.isPaid,
+          reason: data.reason,
+          status: data.status ?? LeaveStatus.APPROVED,
+          recordedByAdminId: adminId,
+        },
+        include: { leaveType: true, employee: { select: { fullName: true, employeeCode: true } } },
+      });
 
-  async getMyRequests(employeeId: string) {
-    return this.prisma.leaveRequest.findMany({
-      where: { employeeId },
-      include: { leaveType: true },
-      orderBy: { createdAt: 'desc' },
-    });
-  }
+      await tx.auditLog.create({
+        data: {
+          adminId,
+          action: 'CREATE_LEAVE_RECORD',
+          entity: 'LeaveRecord',
+          entityId: record.id,
+          newValues: { employeeId: data.employeeId, startDate: data.startDate, endDate: data.endDate },
+        },
+      });
 
-  async cancelMyRequest(id: string, employeeId: string) {
-    const req = await this.prisma.leaveRequest.findUnique({ where: { id } });
-    if (!req || req.employeeId !== employeeId) {
-      throw new NotFoundException('Leave request not found');
-    }
-    if (req.status !== LeaveStatus.PENDING) {
-      throw new BadRequestException('Only pending leave requests can be cancelled');
-    }
-    return this.prisma.leaveRequest.update({
-      where: { id },
-      data: { status: LeaveStatus.CANCELLED },
+      return record;
     });
   }
 
-  async findAllAdmin(status?: LeaveStatus, departmentId?: string) {
+  async findAll(status?: LeaveStatus, departmentId?: string, employeeId?: string) {
     const where: any = {};
     if (status) where.status = status;
+    if (employeeId) where.employeeId = employeeId;
     if (departmentId) where.employee = { departmentId };
 
-    return this.prisma.leaveRequest.findMany({
+    return this.prisma.leaveRecord.findMany({
       where,
       include: {
         leaveType: true,
@@ -218,44 +193,54 @@ export class LeavesService {
     });
   }
 
-  async reviewRequest(
+  async reviewRecord(
     id: string,
     adminId: string,
     decision: 'APPROVED' | 'REJECTED',
     rejectionReason?: string,
   ) {
-    const req = await this.prisma.leaveRequest.findUnique({ where: { id } });
-    if (!req) throw new NotFoundException('Leave request not found');
-    if (req.status !== LeaveStatus.PENDING) {
-      throw new BadRequestException('Only pending requests can be reviewed');
-    }
-    if (decision === 'REJECTED' && !rejectionReason) {
-      throw new BadRequestException('Rejection reason is required');
-    }
+    const req = await this.prisma.leaveRecord.findUnique({ where: { id } });
+    if (!req) throw new NotFoundException('Leave record not found');
 
     return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.leaveRequest.update({
+      const updated = await tx.leaveRecord.update({
         where: { id },
         data: {
           status: decision === 'APPROVED' ? LeaveStatus.APPROVED : LeaveStatus.REJECTED,
-          reviewedByAdminId: adminId,
           rejectionReason: decision === 'REJECTED' ? rejectionReason : null,
-          reviewedAt: new Date(),
         },
-        include: { leaveType: true, employee: true },
       });
 
       await tx.auditLog.create({
         data: {
           adminId,
           action: decision === 'APPROVED' ? 'APPROVE_LEAVE' : 'REJECT_LEAVE',
-          entity: 'LeaveRequest',
+          entity: 'LeaveRecord',
           entityId: id,
           newValues: { decision, rejectionReason },
         },
       });
 
       return updated;
+    });
+  }
+
+  async deleteRecord(id: string, adminId: string) {
+    const req = await this.prisma.leaveRecord.findUnique({ where: { id } });
+    if (!req) throw new NotFoundException('Leave record not found');
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.leaveRecord.delete({ where: { id } });
+      await tx.auditLog.create({
+        data: {
+          adminId,
+          action: 'DELETE_LEAVE_RECORD',
+          entity: 'LeaveRecord',
+          entityId: id,
+          oldValues: { employeeId: req.employeeId, startDate: req.startDate, endDate: req.endDate },
+        },
+      });
+      return { deleted: true };
     });
   }
 

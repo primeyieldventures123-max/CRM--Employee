@@ -8,7 +8,6 @@ import { EmployeesModule } from './employees/employees.module';
 import { AttendanceModule } from './attendance/attendance.module';
 import { LeavesModule } from './leaves/leaves.module';
 import { PayrollModule } from './payroll/payroll.module';
-import { NotificationsModule } from './notifications/notifications.module';
 import { ReportsModule } from './reports/reports.module';
 import { SettingsModule } from './settings/settings.module';
 
@@ -22,7 +21,6 @@ import { SettingsModule } from './settings/settings.module';
     AttendanceModule,
     LeavesModule,
     PayrollModule,
-    NotificationsModule,
     ReportsModule,
     SettingsModule,
   ],
