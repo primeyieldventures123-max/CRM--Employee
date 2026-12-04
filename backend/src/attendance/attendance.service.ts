@@ -47,9 +47,9 @@ export class AttendanceService {
     let lateMinutes = 0;
     if (clockIn && scheduledIn) {
       const diffMins = Math.round((clockIn.getTime() - scheduledIn.getTime()) / 60000);
-      if (diffMins > (params.graceMinutes ?? 15)) {
+      if (diffMins > 0 && diffMins > (params.graceMinutes ?? 15)) {
         isLate = true;
-        lateMinutes = diffMins;
+        lateMinutes = diffMins - (params.graceMinutes ?? 15);
       }
     }
 
@@ -97,9 +97,12 @@ export class AttendanceService {
       date: string;
       status: AttendanceStatus;
       shiftId?: string;
+      scheduledIn?: string;
+      scheduledOut?: string;
       clockIn?: string;
       clockOut?: string;
       breakMinutes?: number;
+      graceMinutes?: number;
       remarks?: string;
     },
   ) {
@@ -128,9 +131,9 @@ export class AttendanceService {
       clockInStr: data.clockIn,
       clockOutStr: data.clockOut,
       breakMinutes: data.breakMinutes,
-      shiftStartTime: shift?.startTime,
-      shiftEndTime: shift?.endTime,
-      graceMinutes: shift?.graceMinutes,
+      shiftStartTime: data.scheduledIn || shift?.startTime,
+      shiftEndTime: data.scheduledOut || shift?.endTime,
+      graceMinutes: data.graceMinutes ?? shift?.graceMinutes,
       scheduledHours: shift ? Number(shift.fullDayThresholdHrs) : 8,
     });
 
