@@ -77,7 +77,7 @@ export const AdminReportsPage: React.FC = () => {
             type="number"
             value={year}
             onChange={(e) => setYear(Number(e.target.value))}
-            className="w-24 rounded-lg border border-border bg-background px-3 py-2 text-sm"
+            className="w-24 min-w-0 rounded-lg border border-border bg-background px-3 py-2 text-sm"
           />
           <Button onClick={exportPayroll}>
             <FileSpreadsheet className="h-4 w-4" /> Export Excel
@@ -115,83 +115,105 @@ export const AdminReportsPage: React.FC = () => {
       )}
 
       {reportType === 'time' && (
-        <Card className="p-5 space-y-4">
+        <div className="space-y-4">
           <h2 className="text-lg font-bold">
             Employee Time Detail Report ({period.toUpperCase()})
           </h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground">
-                <tr>
-                  <th className="p-3">Date</th>
-                  <th className="p-3">Employee</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3">Working Hrs</th>
-                  <th className="p-3">Overtime</th>
-                  <th className="p-3">Late (mins)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {timeRows.slice(0, 25).map((r) => (
-                  <tr key={r.id}>
-                    <td className="p-3">{new Date(r.date).toLocaleDateString('en-IN')}</td>
-                    <td className="p-3">
-                      <p className="font-medium">{r.employee?.fullName}</p>
-                      <p className="text-xs text-muted-foreground">{r.employee?.employeeCode}</p>
-                    </td>
-                    <td className="p-3">
-                      <Badge variant={r.status === 'PRESENT' ? 'success' : 'warning'}>
-                        {r.status}
-                      </Badge>
-                    </td>
-                    <td className="p-3">{r.workingHours}h</td>
-                    <td className="p-3">{r.overtimeHours}h</td>
-                    <td className="p-3">{r.lateMinutes}m</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
+          {timeRows.length === 0 ? (
+            <Card className="p-6 text-center text-sm text-muted-foreground">
+              No time detail records found.
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {timeRows.slice(0, 25).map((r) => (
+                <Card key={r.id} className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-sm">{r.employee?.fullName}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {r.employee?.employeeCode} • {new Date(r.date).toLocaleDateString('en-IN')}
+                      </p>
+                    </div>
+                    <Badge variant={r.status === 'PRESENT' ? 'success' : 'warning'}>
+                      {r.status}
+                    </Badge>
+                  </div>
+
+                  <div className="grid grid-cols-3 adaptive-grid-3 gap-2 rounded-xl bg-muted/50 p-2.5 text-xs">
+                    <div>
+                      <p className="text-[10px] uppercase text-muted-foreground">Working Hrs</p>
+                      <p className="mt-0.5 font-semibold">{r.workingHours}h</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase text-muted-foreground">Overtime</p>
+                      <p className="mt-0.5 font-semibold">{r.overtimeHours}h</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase text-muted-foreground">Late</p>
+                      <p className="mt-0.5 font-semibold">{r.lateMinutes}m</p>
+                    </div>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       {reportType === 'employee' && (
-        <Card className="p-5 space-y-4">
+        <div className="space-y-4">
           <h2 className="text-lg font-bold">
             Employee Payment Report ({period.toUpperCase()})
           </h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground">
-                <tr>
-                  <th className="p-3">Period</th>
-                  <th className="p-3">Employee</th>
-                  <th className="p-3">Base</th>
-                  <th className="p-3">Net Salary</th>
-                  <th className="p-3">Advances</th>
-                  <th className="p-3">Paid</th>
-                  <th className="p-3">Remaining</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {empPayments.map((p) => (
-                  <tr key={p.id}>
-                    <td className="p-3">{p.month}/{p.year}</td>
-                    <td className="p-3">
-                      <p className="font-medium">{p.employee?.fullName}</p>
+          {empPayments.length === 0 ? (
+            <Card className="p-6 text-center text-sm text-muted-foreground">
+              No employee payment records found.
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {empPayments.map((p) => (
+                <Card key={p.id} className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-sm">{p.employee?.fullName}</p>
                       <p className="text-xs text-muted-foreground">{p.employee?.employeeCode}</p>
-                    </td>
-                    <td className="p-3">{formatINR(p.baseSalary)}</td>
-                    <td className="p-3 font-medium">{formatINR(p.netSalary)}</td>
-                    <td className="p-3 text-orange-600">{formatINR(p.totalAdvances)}</td>
-                    <td className="p-3 text-emerald-600">{formatINR(p.totalPaid)}</td>
-                    <td className="p-3 font-bold">{formatINR(p.remainingAmount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
+                    </div>
+                    <Badge variant="neutral">
+                      {p.month}/{p.year}
+                    </Badge>
+                  </div>
+
+                  <div className="grid grid-cols-2 adaptive-grid-2 gap-2 rounded-xl bg-muted/50 p-2.5 text-xs">
+                    <div>
+                      <p className="text-[10px] uppercase text-muted-foreground">Base</p>
+                      <p className="mt-0.5 font-semibold">{formatINR(p.baseSalary)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase text-muted-foreground">Net Salary</p>
+                      <p className="mt-0.5 font-semibold">{formatINR(p.netSalary)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase text-muted-foreground">Advances</p>
+                      <p className="mt-0.5 font-semibold text-orange-600">
+                        {formatINR(p.totalAdvances)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase text-muted-foreground">Paid</p>
+                      <p className="mt-0.5 font-semibold text-emerald-600">
+                        {formatINR(p.totalPaid)}
+                      </p>
+                    </div>
+                    <div className="col-span-2 border-t border-border/60 pt-1.5 flex items-center justify-between">
+                      <span className="text-[10px] uppercase text-muted-foreground">Remaining</span>
+                      <span className="font-bold text-sm">{formatINR(p.remainingAmount)}</span>
+                    </div>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

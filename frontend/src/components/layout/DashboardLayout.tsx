@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { useAndroidFontScale } from '../../hooks/useAndroidFontScale';
 
 const ADMIN_NAV = [
   { label: 'Dashboard', path: '/admin', icon: LayoutDashboard },
@@ -39,6 +40,7 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
   const location = useLocation();
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  useAndroidFontScale();
 
   const handleLogout = async () => {
     await logout();
@@ -46,15 +48,17 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const SidebarContent = () => (
-    <div className="flex h-full flex-col justify-between p-4">
+    <div className="flex min-h-full flex-col justify-between gap-6 p-4 safe-pt safe-pb">
       <div className="space-y-6">
         <div className="flex items-center gap-2.5 px-2">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#263B70] text-white">
-            <Store className="h-5 w-5" />
-          </div>
+          <img
+            src="/Sangamam-logo.png"
+            alt="Sangamam Supermarket"
+            className="h-10 w-10 shrink-0 rounded-xl border border-border bg-white object-contain p-0.5"
+          />
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold">Sangamam Supermarket</p>
-            <p className="truncate text-xs text-muted-foreground">Admin Portal</p>
+            <p className="text-sm font-bold leading-snug">Sangamam Supermarket</p>
+            <p className="text-xs text-muted-foreground leading-snug">Admin Portal</p>
           </div>
         </div>
 
@@ -67,14 +71,14 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
                 key={item.path}
                 to={item.path}
                 onClick={() => setDrawerOpen(false)}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium leading-snug transition-colors ${
                   active
                     ? 'bg-[#263B70] text-white'
                     : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
+                <span className="min-w-0 break-words">{item.label}</span>
               </Link>
             );
           })}
@@ -108,7 +112,7 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div className="fixed inset-0 bg-black/50" onClick={() => setDrawerOpen(false)} />
-          <aside className="relative z-10 w-64 max-w-[80vw] bg-card shadow-xl">
+          <aside className="relative z-10 h-full w-72 max-w-[85vw] overflow-y-auto bg-card shadow-xl">
             <button
               onClick={() => setDrawerOpen(false)}
               className="absolute right-3 top-3 rounded-lg p-1.5 text-muted-foreground hover:bg-muted"
@@ -122,30 +126,30 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border bg-card/95 px-4 py-3 backdrop-blur">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-3 border-b border-border bg-card/95 px-3 py-2.5 backdrop-blur safe-pt sm:px-4">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <button
               onClick={() => setDrawerOpen(true)}
-              className="rounded-lg p-2 text-foreground hover:bg-muted lg:hidden"
+              className="shrink-0 rounded-lg p-2 text-foreground hover:bg-muted lg:hidden"
               aria-label="Open navigation"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <h1 className="truncate text-base font-semibold sm:text-lg">
+            <h1 className="min-w-0 text-base font-semibold leading-snug sm:text-lg">
               {ADMIN_NAV.find((n) => n.path === location.pathname)?.label || 'Dashboard'}
             </h1>
           </div>
 
           <button
             onClick={toggleTheme}
-            className="rounded-lg border border-border p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="shrink-0 rounded-lg border border-border p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
             aria-label="Toggle theme"
           >
             {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
         </header>
 
-        <main className="min-w-0 flex-1 p-4 sm:p-6">{children}</main>
+        <main className="min-w-0 flex-1 p-3 sm:p-6 safe-pb">{children}</main>
       </div>
     </div>
   );
