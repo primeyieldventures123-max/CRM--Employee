@@ -19,6 +19,14 @@
 @if "%DEBUG%"=="" @echo off
 @rem ##########################################################################
 @rem
+<<<<<<< HEAD
+@rem  Gradle startup script for Windows
+@rem
+@rem ##########################################################################
+
+@rem Set local scope for the variables with windows NT shell
+if "%OS%"=="Windows_NT" setlocal
+=======
 @rem  gradlew startup script for Windows
 @rem
 @rem ##########################################################################
@@ -52,6 +60,7 @@ goto afterSafetyNet
 ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 goto exitWithErrorLevel
 :afterSafetyNet
+>>>>>>> 1022e25948f21b77e76d82a14e3485af8d61b44e
 
 set DIRNAME=%~dp0
 if "%DIRNAME%"=="" set DIRNAME=.
@@ -72,6 +81,15 @@ set JAVA_EXE=java.exe
 %JAVA_EXE% -version >NUL 2>&1
 if %ERRORLEVEL% equ 0 goto execute
 
+<<<<<<< HEAD
+echo. 1>&2
+echo ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH. 1>&2
+echo. 1>&2
+echo Please set the JAVA_HOME variable in your environment to match the 1>&2
+echo location of your Java installation. 1>&2
+
+goto fail
+=======
 1>&2 echo.
 1>&2 echo ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.
 1>&2 echo.
@@ -80,6 +98,7 @@ if %ERRORLEVEL% equ 0 goto execute
 
 "%COMSPEC%" /c exit 1
 goto exitWithErrorLevel
+>>>>>>> 1022e25948f21b77e76d82a14e3485af8d61b44e
 
 :findJavaFromJavaHome
 set JAVA_HOME=%JAVA_HOME:"=%
@@ -87,6 +106,15 @@ set JAVA_EXE=%JAVA_HOME%/bin/java.exe
 
 if exist "%JAVA_EXE%" goto execute
 
+<<<<<<< HEAD
+echo. 1>&2
+echo ERROR: JAVA_HOME is set to an invalid directory: %JAVA_HOME% 1>&2
+echo. 1>&2
+echo Please set the JAVA_HOME variable in your environment to match the 1>&2
+echo location of your Java installation. 1>&2
+
+goto fail
+=======
 1>&2 echo.
 1>&2 echo ERROR: JAVA_HOME is set to an invalid directory: %JAVA_HOME%
 1>&2 echo.
@@ -95,10 +123,35 @@ if exist "%JAVA_EXE%" goto execute
 
 "%COMSPEC%" /c exit 1
 goto exitWithErrorLevel
+>>>>>>> 1022e25948f21b77e76d82a14e3485af8d61b44e
 
 :execute
 @rem Setup the command line
 
+<<<<<<< HEAD
+set CLASSPATH=%APP_HOME%\gradle\wrapper\gradle-wrapper.jar
+
+
+@rem Execute Gradle
+"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %GRADLE_OPTS% "-Dorg.gradle.appname=%APP_BASE_NAME%" -classpath "%CLASSPATH%" org.gradle.wrapper.GradleWrapperMain %*
+
+:end
+@rem End local scope for the variables with windows NT shell
+if %ERRORLEVEL% equ 0 goto mainEnd
+
+:fail
+rem Set variable GRADLE_EXIT_CONSOLE if you need the _script_ return code instead of
+rem the _cmd.exe /c_ return code!
+set EXIT_CODE=%ERRORLEVEL%
+if %EXIT_CODE% equ 0 set EXIT_CODE=1
+if not ""=="%GRADLE_EXIT_CONSOLE%" exit %EXIT_CODE%
+exit /b %EXIT_CODE%
+
+:mainEnd
+if "%OS%"=="Windows_NT" endlocal
+
+:omega
+=======
 
 
 @rem Execute gradlew
@@ -110,3 +163,4 @@ endlocal & "%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %GRADLE_OPTS% "-Dorg.grad
 :exitWithErrorLevel
 @rem Use "%COMSPEC%" /c exit to allow operators to work properly in scripts
 "%COMSPEC%" /c exit %ERRORLEVEL%
+>>>>>>> 1022e25948f21b77e76d82a14e3485af8d61b44e

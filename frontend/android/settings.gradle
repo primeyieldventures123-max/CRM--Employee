@@ -1,3 +1,8 @@
 include ':app'
+<<<<<<< HEAD
+include ':capacitor-cordova-android-plugins'
+project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
+=======
+>>>>>>> 1022e25948f21b77e76d82a14e3485af8d61b44e
 
 apply from: 'capacitor.settings.gradle'
