@@ -80,7 +80,11 @@ jobs:
 
       - name: Build Debug APK
         working-directory: frontend/android
-        run: bash ./gradlew assembleDebug
+        run: java -Xmx2048m -Dorg.gradle.appname=gradlew -classpath gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain assembleDebug
+
+      - name: Rename APK to Sangamam-CRM.apk
+        working-directory: frontend/android/app/build/outputs/apk/debug
+        run: cp app-debug.apk Sangamam-CRM.apk
 
       - name: Upload Sangamam-CRM.apk artifact
         uses: actions/upload-artifact@v4
