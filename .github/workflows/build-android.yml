@@ -45,7 +45,9 @@ jobs:
 
       - name: Make gradlew executable
         working-directory: frontend/android
-        run: chmod +x gradlew
+        run: |
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
 
       - name: Build Debug APK
         working-directory: frontend/android
