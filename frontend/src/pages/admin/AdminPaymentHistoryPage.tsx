@@ -37,7 +37,7 @@ export const AdminPaymentHistoryPage: React.FC = () => {
             <p className="text-base font-bold">{formatINR(r.amount)}</p>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted/50 p-2.5 text-xs">
+          <div className="grid grid-cols-2 adaptive-grid-2 gap-2 rounded-xl bg-muted/50 p-2.5 text-xs">
             <div>
               <p className="text-[10px] uppercase text-muted-foreground">Receipt No</p>
               <p className="mt-0.5 font-mono font-semibold">{r.receiptNumber}</p>

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { useNavigate } from 'react-router-dom';
 import { Store, Lock, Mail, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useAndroidFontScale } from '../hooks/useAndroidFontScale';
 import { api } from '../lib/api';
 import { Button, Card, Modal } from '../components/ui/Primitives';
 
@@ -16,6 +17,7 @@ const loginSchema = z.object({
 type LoginForm = z.infer<typeof loginSchema>;
 
 export const LoginPage: React.FC = () => {
+  useAndroidFontScale();
   const { login } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState('');
@@ -55,13 +57,15 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4">
-      <Card className="w-full max-w-md p-6 sm:p-8">
+    <div className="flex min-h-dvh items-center justify-center bg-background p-4 safe-pt safe-pb">
+      <Card className="w-full max-w-md p-5 sm:p-8">
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-[#263B70] text-white">
-            <Store className="h-6 w-6" />
-          </div>
-          <h1 className="text-xl font-bold sm:text-2xl">Sangamam Supermarket</h1>
+          <img
+            src="/Sangamam-logo.png"
+            alt="Sangamam Supermarket"
+            className="mb-3 h-16 w-16 rounded-2xl border border-border bg-white object-contain p-1 shadow-sm"
+          />
+          <h1 className="text-xl font-bold leading-snug sm:text-2xl">Sangamam Supermarket</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Admin Employee & Payroll CRM
           </p>

@@ -77,7 +77,7 @@ export const AdminReportsPage: React.FC = () => {
             type="number"
             value={year}
             onChange={(e) => setYear(Number(e.target.value))}
-            className="w-24 rounded-lg border border-border bg-background px-3 py-2 text-sm"
+            className="w-24 min-w-0 rounded-lg border border-border bg-background px-3 py-2 text-sm"
           />
           <Button onClick={exportPayroll}>
             <FileSpreadsheet className="h-4 w-4" /> Export Excel
@@ -139,7 +139,7 @@ export const AdminReportsPage: React.FC = () => {
                     </Badge>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-muted/50 p-2.5 text-xs">
+                  <div className="grid grid-cols-3 adaptive-grid-3 gap-2 rounded-xl bg-muted/50 p-2.5 text-xs">
                     <div>
                       <p className="text-[10px] uppercase text-muted-foreground">Working Hrs</p>
                       <p className="mt-0.5 font-semibold">{r.workingHours}h</p>
@@ -183,7 +183,7 @@ export const AdminReportsPage: React.FC = () => {
                     </Badge>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted/50 p-2.5 text-xs">
+                  <div className="grid grid-cols-2 adaptive-grid-2 gap-2 rounded-xl bg-muted/50 p-2.5 text-xs">
                     <div>
                       <p className="text-[10px] uppercase text-muted-foreground">Base</p>
                       <p className="mt-0.5 font-semibold">{formatINR(p.baseSalary)}</p>

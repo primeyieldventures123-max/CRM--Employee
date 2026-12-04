@@ -52,8 +52,8 @@ export const AttendanceCalendarModal: React.FC<{
     month === 12 ? onChangeMonthYear(1, year + 1) : onChangeMonthYear(month + 1, year);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4 overflow-y-auto safe-pt safe-pb">
+      <div className="landscape-compact-modal w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-border bg-card text-card-foreground shadow-xl">
         <div className="flex items-center justify-between bg-[#263B70] px-4 py-3.5 text-white">
           <div className="flex items-center gap-2 font-semibold">
             <Calendar className="h-4 w-4" />
@@ -139,7 +139,7 @@ export const AttendanceCalendarModal: React.FC<{
                     onClose();
                     onSelectDate(day);
                   }}
-                  className={`flex h-11 flex-col items-center justify-center rounded-xl text-xs font-semibold transition ${tileCls}`}
+                  className={`flex min-h-11 flex-col items-center justify-center rounded-xl py-1 text-xs font-semibold transition ${tileCls}`}
                 >
                   <span>{dayNum}</span>
                   <div className="mt-0.5 flex items-center gap-0.5">
@@ -238,8 +238,8 @@ export const AddAdvanceModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-      <div className="w-full max-w-md rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4 overflow-y-auto safe-pt safe-pb">
+      <div className="landscape-compact-modal w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-xl">
         <div className="mb-4 flex items-center justify-between border-b border-border pb-3">
           <h3 className="text-lg font-bold">Record Salary Advance</h3>
           <button onClick={onClose} className="rounded-lg p-1 text-muted-foreground hover:bg-muted">
@@ -407,8 +407,8 @@ export const SalarySummaryModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4 overflow-y-auto safe-pt safe-pb">
+      <div className="landscape-compact-modal w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-border bg-card text-card-foreground shadow-xl">
         <div className="flex items-start justify-between bg-[#263B70] px-5 py-4 text-white">
           <div>
             <h3 className="text-base font-bold">{employee.fullName} — Salary Summary</h3>
@@ -422,7 +422,7 @@ export const SalarySummaryModal: React.FC<{
         </div>
 
         <div className="p-5 space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 adaptive-grid-2 gap-3">
             <div className="rounded-xl border border-border p-3.5">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                 Base Salary
@@ -576,8 +576,8 @@ export const DayUpdateModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4 overflow-y-auto safe-pt safe-pb">
+      <div className="landscape-compact-modal w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-border bg-card text-card-foreground shadow-xl">
         <div className="flex items-start justify-between bg-[#263B70] px-5 py-4 text-white">
           <div>
             <div className="flex items-center gap-2 text-base font-bold">
@@ -635,7 +635,7 @@ export const DayUpdateModal: React.FC<{
               <span className="text-[11px] text-muted-foreground">Manual Entry</span>
             </div>
             <label className="block text-xs font-medium">Attendance Status</label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 adaptive-grid-2 gap-2">
               {statusOptions.map((opt) => {
                 const selected = status === opt.value;
                 return (
