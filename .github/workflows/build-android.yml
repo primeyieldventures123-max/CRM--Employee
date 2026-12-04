@@ -43,15 +43,9 @@ jobs:
         working-directory: frontend
         run: npx cap sync android
 
-      - name: Make gradlew executable
-        working-directory: frontend/android
-        run: |
-          sed -i 's/\r$//' gradlew
-          chmod +x gradlew
-
       - name: Build Debug APK
         working-directory: frontend/android
-        run: ./gradlew assembleDebug
+        run: java -Xmx2048m -Dorg.gradle.appname=gradlew -classpath gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain assembleDebug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
