@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { checkAndApplyOtaUpdate } from './lib/otaUpdater';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
@@ -21,6 +22,10 @@ const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 };
 
 export function App() {
+  useEffect(() => {
+    checkAndApplyOtaUpdate();
+  }, []);
+
   return (
     <ThemeProvider>
       <ToastProvider>
