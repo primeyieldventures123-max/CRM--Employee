@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import { join } from 'path';
+import { AppController } from './app.controller';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { EmployeesModule } from './employees/employees.module';
@@ -16,12 +17,21 @@ import { SettingsModule } from './settings/settings.module';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: [
-        join(process.cwd(), '.env'),
-        join(process.cwd(), 'backend', '.env'),
-        join(__dirname, '..', '.env'),
-        join(__dirname, '..', '..', '.env'),
-      ],
+      envFilePath:
+        process.env.NODE_ENV === 'production'
+          ? [
+              join(process.cwd(), '.env.production'),
+              join(process.cwd(), 'backend', '.env.production'),
+              join(__dirname, '..', '.env.production'),
+              join(__dirname, '..', '..', '.env.production'),
+              join(process.cwd(), '.env'),
+            ]
+          : [
+              join(process.cwd(), '.env'),
+              join(process.cwd(), 'backend', '.env'),
+              join(__dirname, '..', '.env'),
+              join(__dirname, '..', '..', '.env'),
+            ],
     }),
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }]),
     PrismaModule,
@@ -33,6 +43,7 @@ import { SettingsModule } from './settings/settings.module';
     ReportsModule,
     SettingsModule,
   ],
+  controllers: [AppController],
   providers: [
     {
       provide: APP_GUARD,
