@@ -13,27 +13,9 @@ permissions:
 jobs:
   ota-bundle:
     runs-on: ubuntu-latest
-    outputs:
-      build_apk: ${{ steps.check.outputs.build_apk }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-
-      - name: Check if APK build is needed
-        id: check
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "build_apk=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "")
-          if echo "$CHANGED" | grep -qE '^(frontend/package\.json|frontend/capacitor\.config\.ts|frontend/android/|\.github/workflows/build-android\.yml)'; then
-            echo "build_apk=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "build_apk=false" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Set up Node.js 24
         uses: actions/setup-node@v4
@@ -64,7 +46,7 @@ jobs:
 
   build-apk:
     needs: ota-bundle
-    if: needs.ota-bundle.outputs.build_apk == 'true'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
