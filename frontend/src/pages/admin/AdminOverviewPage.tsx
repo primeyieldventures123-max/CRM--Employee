@@ -101,7 +101,7 @@ export const AdminOverviewPage: React.FC = () => {
         </Button>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <div className="grid grid-cols-2 adaptive-grid-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {cards.map((c) => {
           const Icon = c.icon;
           return (

@@ -492,7 +492,7 @@ export const AdminPayrollHubPage: React.FC = () => {
             <select
               value={selectedEmployeeId}
               onChange={(e) => setSelectedEmployeeId(e.target.value)}
-              className="min-w-[200px] flex-1 rounded-xl border border-[#263B70]/40 bg-background px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#263B70]/30 sm:max-w-xs"
+              className="min-w-0 w-full flex-1 rounded-xl border border-[#263B70]/40 bg-background px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#263B70]/30 sm:w-auto sm:min-w-[200px] sm:max-w-xs"
             >
               {employees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
@@ -503,7 +503,7 @@ export const AdminPayrollHubPage: React.FC = () => {
           </Card>
 
           {/* 2x2 KPI Stats Grid */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 adaptive-grid-2 gap-3">
             <Card className="p-3.5">
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Calendar className="h-3.5 w-3.5 text-[#263B70] dark:text-blue-300" />
@@ -552,7 +552,7 @@ export const AdminPayrollHubPage: React.FC = () => {
 
           {/* Salary Summary Banner */}
           {selectedEmployee && (
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#299B55]/30 bg-[#299B55]/10 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#299B55]/30 bg-[#299B55]/10 p-4">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wide text-[#003919] dark:text-emerald-300">
                   {selectedEmployee.fullName.toUpperCase()} • SALARY SUMMARY ({MONTH_NAMES[month - 1].toUpperCase()} {year})
@@ -652,7 +652,7 @@ export const AdminPayrollHubPage: React.FC = () => {
                       key={day.date}
                       type="button"
                       onClick={() => setSelectedDay(day)}
-                      className={`flex h-12 flex-col items-center justify-center rounded-xl border text-xs font-semibold transition ${cardCls}`}
+                      className={`flex min-h-12 flex-col items-center justify-center rounded-xl border py-1 text-xs font-semibold transition ${cardCls}`}
                     >
                       <span>{dayNum}</span>
                       {hasAdv ? (
@@ -694,7 +694,7 @@ export const AdminPayrollHubPage: React.FC = () => {
                 All Employees
               </button>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 adaptive-grid-3 gap-2">
               <Button size="sm" onClick={() => handleExport('pdf')} className="rounded-xl">
                 <FileText className="h-3.5 w-3.5" /> PDF
               </Button>
@@ -914,7 +914,7 @@ export const AdminPayrollHubPage: React.FC = () => {
                     </Badge>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-3 adaptive-grid-3 gap-2">
                     <div className="rounded-xl bg-muted/50 p-2.5">
                       <p className="text-[10px] font-semibold uppercase text-muted-foreground">
                         Monthly Salary

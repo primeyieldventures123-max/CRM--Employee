@@ -26,7 +26,7 @@ export const Badge: React.FC<{
   };
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${styles[variant]} ${className}`}
+      className={`inline-flex max-w-full items-center justify-center rounded-full px-2.5 py-0.5 text-center text-xs font-medium leading-tight whitespace-normal ${styles[variant]} ${className}`}
     >
       {children}
     </span>
@@ -57,7 +57,7 @@ export const Button: React.FC<
   };
   return (
     <button
-      className={`inline-flex min-h-[38px] items-center justify-center gap-2 rounded-lg font-medium transition-colors focus:outline-none focus:ring-2 disabled:cursor-not-allowed ${variants[variant]} ${sizes[size]} ${className}`}
+      className={`inline-flex min-h-[40px] h-auto max-w-full items-center justify-center gap-2 rounded-lg font-medium leading-snug whitespace-normal text-center transition-colors focus:outline-none focus:ring-2 disabled:cursor-not-allowed ${variants[variant]} ${sizes[size]} ${className}`}
       {...props}
     >
       {children}
@@ -73,13 +73,13 @@ export const Modal: React.FC<{
 }> = ({ open, onClose, title, children }) => {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-xl">
-        <div className="mb-4 flex items-center justify-between gap-2 border-b border-border pb-3">
-          <h3 className="text-lg font-bold">{title}</h3>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4 overflow-y-auto safe-pt safe-pb">
+      <div className="landscape-compact-modal w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl border border-border bg-card p-4 sm:p-5 text-card-foreground shadow-xl">
+        <div className="mb-4 flex items-start justify-between gap-2 border-b border-border pb-3">
+          <h3 className="min-w-0 flex-1 text-lg font-bold leading-snug">{title}</h3>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted"
+            className="shrink-0 rounded-lg p-1.5 text-muted-foreground hover:bg-muted"
             aria-label="Close modal"
           >
             ✕

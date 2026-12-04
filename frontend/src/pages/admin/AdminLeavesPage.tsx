@@ -98,7 +98,7 @@ export const AdminLeavesPage: React.FC = () => {
                 </Badge>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted/50 p-2.5 text-xs">
+              <div className="grid grid-cols-2 adaptive-grid-2 gap-2 rounded-xl bg-muted/50 p-2.5 text-xs">
                 <div>
                   <p className="text-[10px] uppercase text-muted-foreground">Leave Type</p>
                   <p className="mt-0.5 font-semibold">{r.leaveType?.name}</p>
