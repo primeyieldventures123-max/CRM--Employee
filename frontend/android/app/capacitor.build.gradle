@@ -7,10 +7,7 @@ android {
   }
 }
 
-<<<<<<< HEAD
 apply from: "../capacitor-cordova-android-plugins/cordova.variables.gradle"
-=======
->>>>>>> 1022e25948f21b77e76d82a14e3485af8d61b44e
 dependencies {
 
 
