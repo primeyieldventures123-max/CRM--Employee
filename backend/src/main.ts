@@ -9,6 +9,10 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api');
 
+  app.getHttpAdapter().get('/', (_req: any, res: any) => {
+    res.json({ status: 'ok', service: 'Sangamam Supermarket CRM API' });
+  });
+
   const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173')
     .split(',')
     .map((o) => o.trim())
