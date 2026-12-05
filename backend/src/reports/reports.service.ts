@@ -28,6 +28,8 @@ export class ReportsService {
       recentAttendance,
       recentLeaves,
       recentTransactions,
+      pendingLeavesCount,
+      nextPendingLeave,
     ] = await Promise.all([
       this.prisma.employee.count({ where: empWhere }),
       this.prisma.attendance.findMany({
@@ -90,6 +92,22 @@ export class ReportsService {
         orderBy: { paymentDate: 'desc' },
         take: 6,
       }),
+      this.prisma.leaveRecord.count({
+        where: {
+          status: LeaveStatus.PENDING,
+          employee: departmentId ? { departmentId } : undefined,
+        },
+      }),
+      this.prisma.leaveRecord.findFirst({
+        where: {
+          status: LeaveStatus.PENDING,
+          employee: departmentId ? { departmentId } : undefined,
+        },
+        include: {
+          employee: { select: { fullName: true } },
+        },
+        orderBy: { startDate: 'asc' },
+      }),
     ]);
 
     const presentToday = todayAttendances.filter(
@@ -117,9 +135,13 @@ export class ReportsService {
     const totalDailyBata = dailyBatas.reduce((s, b) => s + Number(b.amount), 0);
     const pendingSalaryPayments = payrolls.reduce((s, p) => s + Number(p.remainingAmount), 0);
 
+    const markedEmployeeIds = new Set(todayAttendances.map((a) => a.employeeId));
+    const markedToday = Math.min(totalEmployees, markedEmployeeIds.size + approvedLeavesToday);
+
     return {
       stats: {
         totalEmployees,
+        markedToday,
         presentToday,
         absentToday,
         onLeaveToday: approvedLeavesToday,
@@ -132,7 +154,9 @@ export class ReportsService {
         totalAdvancesPaid,
         totalDailyBata,
         pendingSalaryPayments,
+        pendingLeavesCount,
       },
+      nextPendingLeave,
       recentAttendance,
       recentLeaves,
       recentTransactions,

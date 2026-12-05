@@ -36,7 +36,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid admin credentials');
     }
 
-    const tokens = await this.generateTokens(admin.id, admin.email);
+    const tokens = await this.generateTokens(admin.id, admin.email, !!dto.rememberDevice);
 
     return {
       ...tokens,
@@ -50,16 +50,17 @@ export class AuthService {
     };
   }
 
-  private async generateTokens(adminId: string, email: string) {
+  private async generateTokens(adminId: string, email: string, rememberDevice = false) {
     const payload = { sub: adminId, email };
     const accessToken = this.jwtService.sign(payload, {
       secret: process.env.JWT_SECRET || 'super-secret-jwt-key-change-in-production',
-      expiresIn: process.env.JWT_EXPIRES_IN || '15m',
+      expiresIn: rememberDevice ? '30d' : process.env.JWT_EXPIRES_IN || '15m',
     });
 
     const rawRefreshToken = crypto.randomBytes(48).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(rawRefreshToken).digest('hex');
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const ttlDays = rememberDevice ? 365 : 7;
+    const expiresAt = new Date(Date.now() + ttlDays * 24 * 60 * 60 * 1000);
 
     await this.prisma.refreshToken.create({
       data: { tokenHash, expiresAt, adminId },
@@ -79,12 +80,14 @@ export class AuthService {
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
 
+    const isLongLived = stored.expiresAt.getTime() - Date.now() > 30 * 24 * 60 * 60 * 1000;
+
     await this.prisma.refreshToken.update({
       where: { id: stored.id },
       data: { revokedAt: new Date() },
     });
 
-    return this.generateTokens(stored.admin.id, stored.admin.email);
+    return this.generateTokens(stored.admin.id, stored.admin.email, isLongLived);
   }
 
   async logout(rawRefreshToken: string) {

@@ -335,7 +335,7 @@ export class AttendanceService {
       this.prisma.leaveRecord.findMany({
         where: {
           employeeId,
-          status: LeaveStatus.APPROVED,
+          status: { in: [LeaveStatus.APPROVED, LeaveStatus.PENDING] },
           startDate: { lte: endDate },
           endDate: { gte: startDate },
         },
@@ -350,6 +350,7 @@ export class AttendanceService {
 
     const attMap = new Map(attendances.map((a) => [a.date.toISOString().slice(0, 10), a]));
     const holidaySet = new Set(holidays.map((h) => h.date.toISOString().slice(0, 10)));
+    const todayStr = new Date().toISOString().slice(0, 10);
 
     const calendar = [];
     for (let day = 1; day <= daysInMonth; day++) {
@@ -360,27 +361,37 @@ export class AttendanceService {
       const att = attMap.get(dateStr);
       let status: string = 'UNMARKED';
 
+      const matchingApprovedLeave = leaves.find((l) => {
+        if (l.status !== LeaveStatus.APPROVED) return false;
+        const s = l.startDate.toISOString().slice(0, 10);
+        const e = l.endDate.toISOString().slice(0, 10);
+        return dateStr >= s && dateStr <= e;
+      });
+
+      const hasPendingLeave = leaves.some((l) => {
+        if (l.status !== LeaveStatus.PENDING) return false;
+        const s = l.startDate.toISOString().slice(0, 10);
+        const e = l.endDate.toISOString().slice(0, 10);
+        return dateStr >= s && dateStr <= e;
+      });
+
       if (att) {
         status = att.status;
       } else if (holidaySet.has(dateStr)) {
         status = AttendanceStatus.HOLIDAY;
       } else if (employee.weeklyOffDays.includes(dayOfWeek)) {
         status = AttendanceStatus.WEEKLY_OFF;
-      } else {
-        const matchingLeave = leaves.find((l) => {
-          const s = l.startDate.toISOString().slice(0, 10);
-          const e = l.endDate.toISOString().slice(0, 10);
-          return dateStr >= s && dateStr <= e;
-        });
-        if (matchingLeave) {
-          status = AttendanceStatus.LEAVE;
-        }
+      } else if (matchingApprovedLeave) {
+        status = AttendanceStatus.LEAVE;
+      } else if (dateStr < todayStr) {
+        status = AttendanceStatus.ABSENT;
       }
 
       calendar.push({
         id: att?.id || null,
         date: dateStr,
         status,
+        hasPendingLeave,
         clockIn: att?.clockIn || null,
         clockOut: att?.clockOut || null,
         workingHours: att ? Number(att.workingHours) : 0,

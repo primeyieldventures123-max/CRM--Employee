@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useNavigate } from 'react-router-dom';
-import { Store, Lock, Mail, AlertCircle } from 'lucide-react';
+import { Store, Lock, Mail, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useAndroidFontScale } from '../hooks/useAndroidFontScale';
 import { api } from '../lib/api';
@@ -21,6 +21,8 @@ export const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberDevice, setRememberDevice] = useState(true);
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotMsg, setForgotMsg] = useState('');
@@ -28,13 +30,14 @@ export const LoginPage: React.FC = () => {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginForm>({ resolver: zodResolver(loginSchema) });
 
   const onSubmit = async (data: LoginForm) => {
     setError('');
     try {
-      await login(data.email, data.password);
+      await login(data.email, data.password, rememberDevice);
       navigate('/admin');
     } catch (err: any) {
       setError(err.response?.data?.message || 'Invalid admin credentials');
@@ -100,18 +103,35 @@ export const LoginPage: React.FC = () => {
             <div className="relative">
               <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 {...register('password')}
                 placeholder="••••••••"
-                className="w-full rounded-lg border border-border bg-background py-2.5 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#263B70]"
+                className="w-full rounded-lg border border-border bg-background py-2.5 pl-9 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-[#263B70]"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground focus:outline-none focus:ring-2 focus:ring-[#263B70]/40"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
             {errors.password && (
               <p className="mt-1 text-xs text-rose-600">{errors.password.message}</p>
             )}
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex items-center justify-between gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-600 dark:text-slate-300 select-none">
+              <input
+                type="checkbox"
+                checked={rememberDevice}
+                onChange={(e) => setRememberDevice(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-[#2563EB] accent-[#2563EB] cursor-pointer"
+              />
+              <span>Remember this device</span>
+            </label>
             <button
               type="button"
               onClick={() => setForgotOpen(true)}
@@ -126,10 +146,22 @@ export const LoginPage: React.FC = () => {
           </Button>
         </form>
 
-        <div className="mt-6 rounded-lg bg-muted p-3 text-xs text-muted-foreground">
-          <p className="font-semibold text-foreground">Demo Admin Credentials:</p>
-          <p>admin@sangamam.com / Admin@123</p>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setValue('email', 'admin@sangamam.com', { shouldValidate: true });
+            setValue('password', 'Admin@123', { shouldValidate: true });
+          }}
+          className="mt-6 w-full rounded-lg bg-muted p-3 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/80 active:scale-[0.99] cursor-pointer"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-semibold text-foreground">Demo Admin Credentials:</p>
+            <span className="text-[10px] font-medium text-[#263B70] dark:text-blue-400">
+              Tap to fill
+            </span>
+          </div>
+          <p className="mt-0.5">admin@sangamam.com / Admin@123</p>
+        </button>
       </Card>
 
       <Modal open={forgotOpen} onClose={() => setForgotOpen(false)} title="Reset Admin Password">

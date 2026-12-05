@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState } from 'react';
-import { api } from '../lib/api';
+import { api, clearAuthStorage, getStoredItem } from '../lib/api';
 
 export interface AdminUser {
   id: string;
@@ -12,7 +12,7 @@ export interface AdminUser {
 interface AuthContextType {
   user: AdminUser | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<AdminUser>;
+  login: (email: string, password: string, rememberDevice?: boolean) => Promise<AdminUser>;
   logout: () => Promise<void>;
 }
 
@@ -20,18 +20,27 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AdminUser | null>(() => {
-    const saved = localStorage.getItem('user');
+    const saved = getStoredItem('user');
     return saved ? JSON.parse(saved) : null;
   });
   const [loading, setLoading] = useState(false);
 
-  const login = async (email: string, password: string): Promise<AdminUser> => {
+  const login = async (
+    email: string,
+    password: string,
+    rememberDevice = true,
+  ): Promise<AdminUser> => {
     setLoading(true);
     try {
-      const res = await api.post('/auth/login', { email, password });
-      localStorage.setItem('accessToken', res.data.accessToken);
-      localStorage.setItem('refreshToken', res.data.refreshToken);
-      localStorage.setItem('user', JSON.stringify(res.data.user));
+      const res = await api.post('/auth/login', { email, password, rememberDevice });
+      clearAuthStorage();
+      const storage = rememberDevice ? localStorage : sessionStorage;
+      storage.setItem('accessToken', res.data.accessToken);
+      storage.setItem('refreshToken', res.data.refreshToken);
+      storage.setItem('user', JSON.stringify(res.data.user));
+      if (rememberDevice) {
+        localStorage.setItem('rememberDevice', 'true');
+      }
       setUser(res.data.user);
       return res.data.user;
     } finally {
@@ -40,7 +49,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
-    const refreshToken = localStorage.getItem('refreshToken');
+    const refreshToken = getStoredItem('refreshToken');
     if (refreshToken) {
       try {
         await api.post('/auth/logout', { refreshToken });
@@ -48,9 +57,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // ignore
       }
     }
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
-    localStorage.removeItem('user');
+    clearAuthStorage();
     setUser(null);
   };
 

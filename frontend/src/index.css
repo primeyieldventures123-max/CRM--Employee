@@ -67,7 +67,13 @@
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-/* Adapt multi-column compact grids at extra-large Android system font scaling (>=150%) */
+/* Adapt multi-column compact grids at extra-large Android system font scaling (>=150%) or ultra-narrow screens */
+@media (max-width: 339px) {
+  .adaptive-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 html[data-font-scale="xlarge"] .adaptive-grid-2 {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -80,4 +86,142 @@ html[data-font-scale="xlarge"] .adaptive-grid-3 {
   .landscape-compact-modal {
     max-height: 92dvh;
   }
+}
+
+/* Liquid Morphism / Ambient Glass UI */
+.liquid-bg {
+  background-color: #f6f4fb;
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(167, 224, 212, 0.55) 0%, transparent 45%),
+    radial-gradient(circle at 88% 12%, rgba(251, 207, 218, 0.65) 0%, transparent 48%),
+    radial-gradient(circle at 14% 78%, rgba(253, 224, 192, 0.7) 0%, transparent 52%),
+    radial-gradient(circle at 86% 85%, rgba(216, 206, 252, 0.72) 0%, transparent 50%);
+  background-attachment: fixed;
+}
+
+.dark .liquid-bg {
+  background-color: #0b1120;
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(16, 185, 129, 0.14) 0%, transparent 45%),
+    radial-gradient(circle at 88% 12%, rgba(99, 102, 241, 0.18) 0%, transparent 48%),
+    radial-gradient(circle at 14% 78%, rgba(245, 158, 11, 0.1) 0%, transparent 52%),
+    radial-gradient(circle at 86% 85%, rgba(139, 92, 246, 0.18) 0%, transparent 50%);
+  background-attachment: fixed;
+}
+
+.liquid-glass {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow:
+    0 8px 28px -8px rgba(31, 38, 135, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.dark .liquid-glass {
+  background: rgba(17, 24, 39, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 8px 28px -8px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.liquid-nav-dock {
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 12px 32px -6px rgba(31, 38, 135, 0.14),
+    0 2px 8px rgba(0, 0, 0, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.dark .liquid-nav-dock {
+  background: rgba(17, 24, 39, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 12px 32px -6px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.liquid-nav-scroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.liquid-nav-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.liquid-nav-item {
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+  font-size: clamp(11px, 3.1vw, 14px);
+  line-height: 1.25;
+}
+
+html[data-font-scale="large"] .liquid-nav-item {
+  font-size: clamp(10.5px, 2.8vw, 13px);
+}
+
+html[data-font-scale="xlarge"] .liquid-nav-item {
+  font-size: clamp(10px, 2.5vw, 12px);
+}
+
+@keyframes dynamicIslandExpand {
+  0% {
+    opacity: 0;
+    transform: scale(0.35, 0.55) translateY(-10px);
+    border-radius: 9999px;
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.02, 1.02) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1, 1) translateY(0);
+  }
+}
+
+@keyframes dynamicIslandCollapse {
+  0% {
+    opacity: 1;
+    transform: scale(1, 1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.32, 0.52) translateY(-10px);
+    border-radius: 9999px;
+  }
+}
+
+.dynamic-island-in {
+  transform-origin: top center;
+  animation: dynamicIslandExpand 420ms cubic-bezier(0.22, 1.28, 0.36, 1) forwards;
+}
+
+.dynamic-island-out {
+  transform-origin: top center;
+  animation: dynamicIslandCollapse 340ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes pendingCardPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(56, 50, 184, 0.85), 0 0 18px rgba(56, 50, 184, 0.28);
+    background-color: rgba(56, 50, 184, 0.07);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(67, 56, 202, 1), 0 0 26px rgba(67, 56, 202, 0.45);
+    background-color: rgba(56, 50, 184, 0.13);
+  }
+}
+
+.pending-card-highlight {
+  border-radius: 1rem;
+  animation: pendingCardPulse 1s ease-in-out 3;
 }

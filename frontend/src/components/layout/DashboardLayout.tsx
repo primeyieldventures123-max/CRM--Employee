@@ -1,34 +1,26 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard,
-  Users,
-  Clock,
-  Timer,
-  CalendarDays,
-  Coins,
-  Banknote,
-  Wallet,
-  History,
   FileBarChart,
-  Settings,
+  History,
   LogOut,
-  Menu,
-  X,
-  Sun,
   Moon,
-  Store,
+  Settings,
+  Sun,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useAndroidFontScale } from '../../hooks/useAndroidFontScale';
 
-const ADMIN_NAV = [
-  { label: 'Dashboard', path: '/admin', icon: LayoutDashboard },
-  { label: 'Employees', path: '/admin/employees', icon: Users },
-  { label: 'Attendance & Time', path: '/admin/attendance', icon: Clock },
-  { label: 'Leave Management', path: '/admin/leaves', icon: CalendarDays },
-  { label: 'Payroll & Advances', path: '/admin/payroll', icon: Wallet },
+const BOTTOM_NAV = [
+  { label: 'Home', path: '/admin' },
+  { label: 'Attendance', path: '/admin/attendance' },
+  { label: 'Leave', path: '/admin/leaves' },
+  { label: 'Payroll', path: '/admin/payroll' },
+  { label: 'Staff', path: '/admin/employees' },
+];
+
+const EXTRA_MENU = [
   { label: 'Payment History', path: '/admin/payments', icon: History },
   { label: 'Reports', path: '/admin/reports', icon: FileBarChart },
   { label: 'Settings', path: '/admin/settings', icon: Settings },
@@ -39,118 +31,146 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   useAndroidFontScale();
 
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    if (menuOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [menuOpen]);
+
   const handleLogout = async () => {
+    setMenuOpen(false);
     await logout();
     navigate('/login');
   };
 
-  const SidebarContent = () => (
-    <div className="flex min-h-full flex-col justify-between gap-6 p-4 safe-pt safe-pb">
-      <div className="space-y-6">
-        <div className="flex items-center gap-2.5 px-2">
-          <img
-            src="/Sangamam-logo.png"
-            alt="Sangamam Supermarket"
-            className="h-10 w-10 shrink-0 rounded-xl border border-border bg-white object-contain p-0.5"
-          />
-          <div className="min-w-0">
-            <p className="text-sm font-bold leading-snug">Sangamam Supermarket</p>
-            <p className="text-xs text-muted-foreground leading-snug">Admin Portal</p>
+  const userInitial = user?.fullName?.trim()?.[0]?.toUpperCase() || 'A';
+
+  return (
+    <div className="liquid-bg min-h-screen text-foreground flex flex-col">
+      {/* Top Glassmorphic Header */}
+      <header className="sticky top-0 z-30 px-3 pt-3 sm:px-6 safe-pt">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 rounded-2xl liquid-glass px-3.5 py-2.5">
+          <Link to="/admin" className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#4F46E5] to-[#3832B8] text-base font-bold text-white shadow-sm">
+              S
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold leading-tight text-foreground">
+                Sangamam Supermarket
+              </p>
+              <p className="truncate text-xs text-muted-foreground leading-tight mt-0.5">
+                Staff Management
+              </p>
+            </div>
+          </Link>
+
+          <div className="relative" ref={menuRef}>
+            <button
+              onClick={() => setMenuOpen((prev) => !prev)}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/85 dark:bg-slate-800/85 text-sm font-bold text-foreground shadow-sm border border-white/80 dark:border-white/10 transition-transform active:scale-95"
+              aria-label="Account and menu"
+            >
+              {userInitial}
+            </button>
+
+            {menuOpen && (
+              <div className="absolute right-0 mt-2 w-56 rounded-2xl liquid-glass p-2 shadow-xl z-50">
+                <div className="border-b border-border/60 px-3 py-2 mb-1">
+                  <p className="truncate text-sm font-semibold">{user?.fullName || 'Admin'}</p>
+                  <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
+                </div>
+
+                <div className="space-y-0.5">
+                  {EXTRA_MENU.map((item) => {
+                    const Icon = item.icon;
+                    const active = location.pathname === item.path;
+                    return (
+                      <Link
+                        key={item.path}
+                        to={item.path}
+                        onClick={() => setMenuOpen(false)}
+                        className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                          active
+                            ? 'bg-[#3832B8] text-white'
+                            : 'text-foreground hover:bg-black/5 dark:hover:bg-white/10'
+                        }`}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span>{item.label}</span>
+                      </Link>
+                    );
+                  })}
+
+                  <button
+                    onClick={toggleTheme}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-foreground hover:bg-black/5 dark:hover:bg-white/10"
+                  >
+                    {theme === 'dark' ? (
+                      <Sun className="h-4 w-4 shrink-0" />
+                    ) : (
+                      <Moon className="h-4 w-4 shrink-0" />
+                    )}
+                    <span>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
+                  </button>
+                </div>
+
+                <div className="mt-1 border-t border-border/60 pt-1">
+                  <button
+                    onClick={handleLogout}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-500/10"
+                  >
+                    <LogOut className="h-4 w-4 shrink-0" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
+      </header>
 
-        <nav className="space-y-1">
-          {ADMIN_NAV.map((item) => {
-            const Icon = item.icon;
+      {/* Main Content */}
+      <main
+        className="mx-auto w-full max-w-5xl flex-1 px-3 pt-4 sm:px-6"
+        style={{ paddingBottom: 'calc(6.5rem + env(safe-area-inset-bottom))' }}
+      >
+        {children}
+      </main>
+
+      {/* Floating Bottom Pill Navigation Bar (Image 3) */}
+      <nav
+        aria-label="Primary navigation"
+        className="fixed bottom-3 left-1/2 z-40 w-[calc(100%-1rem)] max-w-lg -translate-x-1/2 safe-pb"
+      >
+        <div className="liquid-nav-dock liquid-nav-scroll flex items-center justify-between gap-0.5 sm:gap-1 rounded-full p-1.5">
+          {BOTTOM_NAV.map((item) => {
             const active = location.pathname === item.path;
             return (
               <Link
                 key={item.path}
                 to={item.path}
-                onClick={() => setDrawerOpen(false)}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium leading-snug transition-colors ${
+                className={`liquid-nav-item shrink-0 rounded-full px-2.5 sm:px-4 py-2 text-center font-medium transition-all ${
                   active
-                    ? 'bg-[#263B70] text-white'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                    ? 'bg-[#3832B8] text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="min-w-0 break-words">{item.label}</span>
+                {item.label}
               </Link>
             );
           })}
-        </nav>
-      </div>
-
-      <div className="space-y-2 border-t border-border pt-4">
-        <div className="px-2 py-1">
-          <p className="truncate text-sm font-semibold">{user?.fullName}</p>
-          <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
         </div>
-        <button
-          onClick={handleLogout}
-          className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-        >
-          <LogOut className="h-4 w-4 shrink-0" />
-          <span>Sign Out</span>
-        </button>
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="flex min-h-screen bg-background text-foreground">
-      <aside className="hidden w-64 shrink-0 border-r border-border bg-card lg:block">
-        <div className="sticky top-0 h-screen overflow-y-auto">
-          <SidebarContent />
-        </div>
-      </aside>
-
-      {drawerOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-black/50" onClick={() => setDrawerOpen(false)} />
-          <aside className="relative z-10 h-full w-72 max-w-[85vw] overflow-y-auto bg-card shadow-xl">
-            <button
-              onClick={() => setDrawerOpen(false)}
-              className="absolute right-3 top-3 rounded-lg p-1.5 text-muted-foreground hover:bg-muted"
-              aria-label="Close navigation"
-            >
-              <X className="h-5 w-5" />
-            </button>
-            <SidebarContent />
-          </aside>
-        </div>
-      )}
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-3 border-b border-border bg-card/95 px-3 py-2.5 backdrop-blur safe-pt sm:px-4">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <button
-              onClick={() => setDrawerOpen(true)}
-              className="shrink-0 rounded-lg p-2 text-foreground hover:bg-muted lg:hidden"
-              aria-label="Open navigation"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <h1 className="min-w-0 text-base font-semibold leading-snug sm:text-lg">
-              {ADMIN_NAV.find((n) => n.path === location.pathname)?.label || 'Dashboard'}
-            </h1>
-          </div>
-
-          <button
-            onClick={toggleTheme}
-            className="shrink-0 rounded-lg border border-border p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-            aria-label="Toggle theme"
-          >
-            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </button>
-        </header>
-
-        <main className="min-w-0 flex-1 p-3 sm:p-6 safe-pb">{children}</main>
-      </div>
+      </nav>
     </div>
   );
 };
