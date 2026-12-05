@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Sangamam Supermarket</string>
-    <string name="title_activity_main">Sangamam Supermarket</string>
-    <string name="package_name">com.sangamam.crm</string>
-    <string name="custom_url_scheme">com.sangamam.crm</string>
+    <string name="app_name">Sangamam-CRM</string>
+    <string name="title_activity_main">Sangamam-CRM</string>
+    <string name="package_name">com.sangamam.employeecrm</string>
+    <string name="custom_url_scheme">com.sangamam.employeecrm</string>
 </resources>
