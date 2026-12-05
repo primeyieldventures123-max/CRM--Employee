@@ -3,6 +3,10 @@ import React from 'react';
 export interface CalendarDay {
   date: string;
   status: string;
+  hasPendingLeave?: boolean;
+  clockIn?: string | null;
+  clockOut?: string | null;
+  remarks?: string | null;
   workingHours?: number;
   isLate?: boolean;
   lateMinutes?: number;

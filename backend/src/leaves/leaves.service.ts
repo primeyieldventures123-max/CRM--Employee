@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { LeaveStatus } from '@prisma/client';
+import { AttendanceStatus, LeaveStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -210,6 +210,46 @@ export class LeavesService {
           rejectionReason: decision === 'REJECTED' ? rejectionReason : null,
         },
       });
+
+      if (decision === 'APPROVED') {
+        const cur = new Date(
+          Date.UTC(
+            req.startDate.getUTCFullYear(),
+            req.startDate.getUTCMonth(),
+            req.startDate.getUTCDate(),
+          ),
+        );
+        const end = new Date(
+          Date.UTC(
+            req.endDate.getUTCFullYear(),
+            req.endDate.getUTCMonth(),
+            req.endDate.getUTCDate(),
+          ),
+        );
+        let guard = 0;
+        while (cur <= end && guard < 90) {
+          const dayDate = new Date(cur);
+          await tx.attendance.upsert({
+            where: {
+              employeeId_date: {
+                employeeId: req.employeeId,
+                date: dayDate,
+              },
+            },
+            create: {
+              employeeId: req.employeeId,
+              date: dayDate,
+              status: AttendanceStatus.LEAVE,
+              remarks: req.reason || 'Approved leave',
+            },
+            update: {
+              status: AttendanceStatus.LEAVE,
+            },
+          });
+          cur.setUTCDate(cur.getUTCDate() + 1);
+          guard += 1;
+        }
+      }
 
       await tx.auditLog.create({
         data: {
