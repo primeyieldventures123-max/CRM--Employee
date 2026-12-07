@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { GlassDatePicker } from '../../components/ui/GlassDatePicker';
+import { StaffAvatar } from '../../components/ui/Primitives';
 import { CalendarDay } from '../../components/AttendanceCalendar';
 import { useToast } from '../../context/ToastContext';
 
@@ -1131,9 +1132,12 @@ export const AdminAttendancePage: React.FC = () => {
               {existingRecord && !isEditingEntry ? (
                 <div className="space-y-3.5">
                   <div className="flex items-center gap-2.5 rounded-2xl bg-[#E0E7FF]/55 p-3 dark:bg-indigo-950/40">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#3832B8] text-xs font-bold text-white">
-                      {selectedEmp.fullName?.trim()?.charAt(0)?.toUpperCase() || 'E'}
-                    </div>
+                    <StaffAvatar
+                      name={selectedEmp.fullName}
+                      photoUrl={selectedEmp.profilePhotoUrl}
+                      sizeClass="h-9 w-9 text-xs"
+                      fallbackClass="bg-[#3832B8] text-white"
+                    />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-foreground">
                         {selectedEmp.fullName} ({selectedEmp.employeeCode})
@@ -1265,9 +1269,12 @@ export const AdminAttendancePage: React.FC = () => {
               ) : (
               <form onSubmit={handleSaveEntry} className="space-y-3">
                 <div className="flex items-center gap-2.5 rounded-2xl bg-[#E0E7FF]/55 p-3 dark:bg-indigo-950/40">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#3832B8] text-xs font-bold text-white">
-                    {selectedEmp.fullName?.trim()?.charAt(0)?.toUpperCase() || 'E'}
-                  </div>
+                  <StaffAvatar
+                    name={selectedEmp.fullName}
+                    photoUrl={selectedEmp.profilePhotoUrl}
+                    sizeClass="h-9 w-9 text-xs"
+                    fallbackClass="bg-[#3832B8] text-white"
+                  />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-foreground">
                       {selectedEmp.fullName} ({selectedEmp.employeeCode})
@@ -1688,9 +1695,11 @@ export const AdminAttendancePage: React.FC = () => {
                   onClick={() => setSelectedEmp(emp)}
                   className="flex min-w-0 flex-1 items-center gap-3 text-left"
                 >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E0E7FF] text-sm font-bold text-[#3730A3] dark:bg-indigo-900/60 dark:text-indigo-200">
-                    {emp.fullName?.trim()?.charAt(0)?.toUpperCase() || 'E'}
-                  </div>
+                  <StaffAvatar
+                    name={emp.fullName}
+                    photoUrl={emp.profilePhotoUrl}
+                    sizeClass="h-10 w-10 text-sm"
+                  />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-foreground">
                       {emp.fullName}

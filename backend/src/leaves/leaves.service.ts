@@ -185,6 +185,7 @@ export class LeavesService {
             employeeCode: true,
             fullName: true,
             designation: true,
+            profilePhotoUrl: true,
             department: { select: { id: true, name: true } },
           },
         },

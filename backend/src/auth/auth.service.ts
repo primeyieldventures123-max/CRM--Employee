@@ -12,6 +12,7 @@ import {
   ForgotPasswordDto,
   ResetPasswordDto,
   ChangePasswordDto,
+  UpdateAdminProfileDto,
 } from './dto/auth.dto';
 
 @Injectable()
@@ -159,6 +160,27 @@ export class AuthService {
         phone: true,
         branchId: true,
         branch: true,
+        updatedAt: true,
+      },
+    });
+  }
+
+  async updateMe(adminId: string, dto: UpdateAdminProfileDto) {
+    return this.prisma.admin.update({
+      where: { id: adminId },
+      data: {
+        ...(dto.fullName !== undefined ? { fullName: dto.fullName } : {}),
+        ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+        ...(dto.branchId !== undefined ? { branchId: dto.branchId || null } : {}),
+      },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        phone: true,
+        branchId: true,
+        branch: true,
+        updatedAt: true,
       },
     });
   }

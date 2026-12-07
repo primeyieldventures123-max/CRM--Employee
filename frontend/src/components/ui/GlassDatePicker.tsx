@@ -267,3 +267,157 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
     </div>
   );
 };
+
+interface GlassMonthPickerProps {
+  open: boolean;
+  month: number; // 1-12
+  year: number;
+  onChange: (month: number, year: number) => void;
+  onClose: () => void;
+}
+
+const SHORT_MONTHS = [
+  'Jan', 'Feb', 'Mar', 'Apr',
+  'May', 'Jun', 'Jul', 'Aug',
+  'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+export const GlassMonthPicker: React.FC<GlassMonthPickerProps> = ({
+  open,
+  month,
+  year,
+  onChange,
+  onClose,
+}) => {
+  const [viewYear, setViewYear] = useState(year);
+  const [editingYear, setEditingYear] = useState(false);
+  const [yearInput, setYearInput] = useState(String(year));
+
+  useEffect(() => {
+    if (open) {
+      setViewYear(year);
+      setYearInput(String(year));
+      setEditingYear(false);
+    }
+  }, [open, year]);
+
+  if (!open) return null;
+
+  const now = new Date();
+  const currentMonth = now.getMonth() + 1;
+  const currentYear = now.getFullYear();
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-[320px] rounded-[28px] border border-white/60 dark:border-white/15 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl p-4 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-4 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => setViewYear((y) => y - 1)}
+            aria-label="Previous year"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100/90 dark:bg-slate-800/90 text-foreground hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          {editingYear ? (
+            <input
+              type="number"
+              autoFocus
+              value={yearInput}
+              onChange={(e) => setYearInput(e.target.value)}
+              onBlur={() => {
+                const parsed = Number(yearInput);
+                if (parsed >= 1900 && parsed <= 2100) setViewYear(parsed);
+                setEditingYear(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  const parsed = Number(yearInput);
+                  if (parsed >= 1900 && parsed <= 2100) setViewYear(parsed);
+                  setEditingYear(false);
+                } else if (e.key === 'Escape') {
+                  setEditingYear(false);
+                }
+              }}
+              className="w-20 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 px-2 py-1 text-center text-base font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-[#3832B8]/30"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setYearInput(String(viewYear));
+                setEditingYear(true);
+              }}
+              title="Click to type year"
+              className="rounded-xl px-2.5 py-1 text-base font-bold text-foreground hover:bg-slate-100/80 dark:hover:bg-slate-800 transition"
+            >
+              {viewYear}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setViewYear((y) => y + 1)}
+            aria-label="Next year"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100/90 dark:bg-slate-800/90 text-foreground hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          {SHORT_MONTHS.map((label, idx) => {
+            const mNum = idx + 1;
+            const isSelected = mNum === month && viewYear === year;
+            const isCurrent = mNum === currentMonth && viewYear === currentYear;
+
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={() => {
+                  onChange(mNum, viewYear);
+                  onClose();
+                }}
+                className={`rounded-2xl py-2.5 text-xs font-semibold transition-all ${
+                  isSelected
+                    ? 'bg-[#3832B8] text-white shadow-md'
+                    : isCurrent
+                      ? 'ring-1 ring-[#3832B8]/60 text-[#3832B8] dark:text-indigo-300 hover:bg-[#3832B8]/10'
+                      : 'bg-slate-100/70 dark:bg-slate-800/70 text-foreground hover:bg-slate-200/80 dark:hover:bg-slate-700'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-4 flex items-center justify-between border-t border-black/5 dark:border-white/10 pt-3">
+          <button
+            type="button"
+            onClick={() => {
+              onChange(currentMonth, currentYear);
+              onClose();
+            }}
+            className="rounded-full bg-[#3832B8]/10 px-3.5 py-1.5 text-xs font-semibold text-[#3832B8] dark:bg-indigo-500/20 dark:text-indigo-200 hover:bg-[#3832B8]/20"
+          >
+            This Month
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-full px-3.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

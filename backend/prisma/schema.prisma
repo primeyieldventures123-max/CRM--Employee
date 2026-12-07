@@ -134,13 +134,20 @@ model Employee {
   email                 String?              @unique
   fullName              String
   phone                 String
+  alternatePhone        String?
   address               String?
   dateOfBirth           DateTime?
+  gender                String?
   bloodGroup            String?
   maritalStatus         String?
   govIdNumber           String?
   govIdPhotoUrl         String?
   profilePhotoUrl       String?
+  bankPassbookUrl       String?
+  paymentMethod         String?              @default("BANK_ACCOUNT") // BANK_ACCOUNT, UPI, CASH
+  bankAccountNumber     String?
+  bankIfsc              String?
+  upiId                 String?
   emergencyContactName  String?
   emergencyContactPhone String?
   designation           String

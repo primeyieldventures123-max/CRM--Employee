@@ -1,10 +1,11 @@
 import React, { createContext, useContext, useState } from 'react';
-import { api, clearAuthStorage, getStoredItem } from '../lib/api';
+import { api, clearAuthStorage, getAuthStorage, getStoredItem } from '../lib/api';
 
 export interface AdminUser {
   id: string;
   email: string;
   fullName: string;
+  phone?: string;
   branchId?: string;
   branchName?: string;
 }
@@ -14,6 +15,7 @@ interface AuthContextType {
   loading: boolean;
   login: (email: string, password: string, rememberDevice?: boolean) => Promise<AdminUser>;
   logout: () => Promise<void>;
+  updateUser: (partial: Partial<AdminUser>) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -61,8 +63,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
   };
 
+  const updateUser = (partial: Partial<AdminUser>) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, ...partial };
+      getAuthStorage().setItem('user', JSON.stringify(next));
+      return next;
+    });
+  };
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

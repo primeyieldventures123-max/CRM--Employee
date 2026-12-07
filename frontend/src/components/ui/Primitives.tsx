@@ -115,3 +115,40 @@ export const Pagination: React.FC<{
     </div>
   );
 };
+
+export const StaffAvatar: React.FC<{
+  name?: string | null;
+  photoUrl?: string | null;
+  sizeClass?: string;
+  fallbackClass?: string;
+}> = ({
+  name,
+  photoUrl,
+  sizeClass = 'h-10 w-10 text-sm',
+  fallbackClass = 'bg-[#E0E7FF] text-[#3730A3] dark:bg-indigo-900/60 dark:text-indigo-200',
+}) => {
+  const [imgError, setImgError] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgError(false);
+  }, [photoUrl]);
+
+  if (photoUrl && !imgError) {
+    return (
+      <img
+        src={photoUrl}
+        alt={name || 'Staff'}
+        onError={() => setImgError(true)}
+        className={`${sizeClass} shrink-0 rounded-full object-cover`}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={`flex ${sizeClass} shrink-0 items-center justify-center rounded-full font-bold ${fallbackClass}`}
+    >
+      {name?.trim()?.charAt(0)?.toUpperCase() || 'S'}
+    </div>
+  );
+};

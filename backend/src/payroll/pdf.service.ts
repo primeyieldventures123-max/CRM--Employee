@@ -1,17 +1,34 @@
 import { Injectable } from '@nestjs/common';
 import * as PDFDocument from 'pdfkit';
+import * as fs from 'fs';
+import * as path from 'path';
 
 @Injectable()
 export class PdfService {
-  private formatCurrency(amount: number | string): string {
+  private getFonts(): { regular: string; bold: string; hasRupee: boolean } {
+    const regPath = path.join(process.cwd(), 'assets', 'fonts', 'regular.ttf');
+    const boldPath = path.join(process.cwd(), 'assets', 'fonts', 'bold.ttf');
+    if (fs.existsSync(regPath) && fs.existsSync(boldPath)) {
+      return { regular: regPath, bold: boldPath, hasRupee: true };
+    }
+    return { regular: 'Helvetica', bold: 'Helvetica-Bold', hasRupee: false };
+  }
+
+  private formatCurrency(amount: number | string, hasRupee = true): string {
     const num = Number(amount || 0);
-    return `INR ${num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const formatted = num.toLocaleString('en-IN', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    return hasRupee ? `₹${formatted}` : `INR ${formatted}`;
   }
 
   async generateSalarySlipPdf(data: {
     slipNumber: string;
     monthName: string;
     year: number;
+    payPeriod?: string;
+    companyAddress?: string;
     employeeName: string;
     employeeCode: string;
     department: string;
@@ -19,6 +36,8 @@ export class PdfService {
     baseSalary: number;
     earnings: { name: string; amount: number }[];
     deductions: { name: string; amount: number }[];
+    overtimePay?: number;
+    totalDailyBata?: number;
     totalEarnings: number;
     totalDeductions: number;
     netSalary: number;
@@ -33,69 +52,327 @@ export class PdfService {
       doc.on('data', (chunk: Buffer) => chunks.push(chunk));
       doc.on('end', () => resolve(Buffer.concat(chunks)));
 
-      const companyName = process.env.COMPANY_NAME || 'PrimeYield Supermarket';
-      const companyAddress = process.env.COMPANY_ADDRESS || '123 Market Street, Bengaluru';
+      const fonts = this.getFonts();
+      if (fonts.hasRupee) {
+        doc.registerFont('AppRegular', fonts.regular);
+        doc.registerFont('AppBold', fonts.bold);
+      }
+      const regularFont = fonts.hasRupee ? 'AppRegular' : 'Helvetica';
+      const boldFont = fonts.hasRupee ? 'AppBold' : 'Helvetica-Bold';
 
-      // Header
-      doc.fontSize(20).font('Helvetica-Bold').text(companyName, { align: 'center' });
-      doc.fontSize(10).font('Helvetica').text(companyAddress, { align: 'center' });
-      doc.moveDown(0.5);
-      doc.fontSize(14).font('Helvetica-Bold').text(`SALARY SLIP — ${data.monthName.toUpperCase()} ${data.year}`, { align: 'center' });
-      doc.fontSize(9).font('Helvetica').text(`Slip No: ${data.slipNumber}`, { align: 'center' });
-      doc.moveDown(1);
+      const indigo = '#3832B8';
+      const darkText = '#0F172A';
+      const mutedText = '#64748B';
+      const softLavender = '#F5F4FB';
+      const dividerColor = '#E2E8F0';
+      const pageLeft = 40;
+      const contentWidth = 515;
 
-      // Employee Info Box
-      doc.rect(40, doc.y, 515, 70).stroke('#CBD5E1');
-      const infoY = doc.y + 10;
-      doc.fontSize(10).font('Helvetica-Bold').text('Employee Name:', 50, infoY);
-      doc.font('Helvetica').text(data.employeeName, 150, infoY);
-      doc.font('Helvetica-Bold').text('Employee ID:', 320, infoY);
-      doc.font('Helvetica').text(data.employeeCode, 410, infoY);
+      const companyName = process.env.COMPANY_NAME || 'Sangamam Supermarket';
+      const companyAddress =
+        data.companyAddress ||
+        process.env.COMPANY_ADDRESS ||
+        '123 Market Street, Chennai, Tamil Nadu 600001';
 
-      doc.font('Helvetica-Bold').text('Department:', 50, infoY + 20);
-      doc.font('Helvetica').text(data.department, 150, infoY + 20);
-      doc.font('Helvetica-Bold').text('Designation:', 320, infoY + 20);
-      doc.font('Helvetica').text(data.designation, 410, infoY + 20);
+      // Top Indigo Accent Stripe
+      doc.rect(0, 0, doc.page.width, 5).fill(indigo);
 
-      doc.font('Helvetica-Bold').text('Payment Status:', 50, infoY + 40);
-      doc.font('Helvetica').text(data.status, 150, infoY + 40);
+      // Header: Logo + Company Info (Left) & SALARY SLIP / Month / Slip no (Right)
+      const headerY = 34;
+      const logoCandidates = [
+        path.join(process.cwd(), 'assets', 'Sangamam-logo.png'),
+        path.join(process.cwd(), '..', 'frontend', 'public', 'Sangamam-logo.png'),
+      ];
+      const logoPath = logoCandidates.find((p) => fs.existsSync(p));
 
-      doc.y = infoY + 75;
-      doc.moveDown(1);
+      if (logoPath) {
+        doc.save();
+        doc.roundedRect(pageLeft, headerY, 44, 44, 10).clip();
+        doc.image(logoPath, pageLeft, headerY, { width: 44, height: 44 });
+        doc.restore();
+      } else {
+        doc.roundedRect(pageLeft, headerY, 44, 44, 10).fill(indigo);
+        doc
+          .fillColor('#FFFFFF')
+          .font(boldFont)
+          .fontSize(20)
+          .text(companyName.charAt(0).toUpperCase(), pageLeft, headerY + 10, {
+            width: 44,
+            align: 'center',
+          });
+      }
 
-      // Earnings & Deductions
-      doc.fontSize(11).font('Helvetica-Bold').text('Salary Breakdown', 40);
-      doc.moveDown(0.5);
+      doc
+        .fillColor(darkText)
+        .font(boldFont)
+        .fontSize(15)
+        .text(companyName, pageLeft + 56, headerY + 2, { width: 250 });
+      doc
+        .fillColor(mutedText)
+        .font(regularFont)
+        .fontSize(8.5)
+        .text(companyAddress, pageLeft + 56, headerY + 22, { width: 240, lineGap: 2 });
 
-      const addRow = (label: string, value: string, bold = false) => {
-        const y = doc.y;
-        doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(10);
-        doc.text(label, 50, y);
-        doc.text(value, 350, y, { align: 'right', width: 195 });
-        doc.moveDown(0.4);
+      // Right Header
+      doc
+        .fillColor(indigo)
+        .font(boldFont)
+        .fontSize(9)
+        .text('SALARY SLIP', pageLeft + 305, headerY, {
+          width: 210,
+          align: 'right',
+        });
+      doc
+        .fillColor(darkText)
+        .font(boldFont)
+        .fontSize(16)
+        .text(`${data.monthName} ${data.year}`, pageLeft + 305, headerY + 14, {
+          width: 210,
+          align: 'right',
+        });
+      doc
+        .fillColor(mutedText)
+        .font(regularFont)
+        .fontSize(8.5)
+        .text(`Slip no. ${data.slipNumber}`, pageLeft + 305, headerY + 38, {
+          width: 210,
+          align: 'right',
+        });
+
+      // Employee Info Rounded Card
+      const cardY = headerY + 68;
+      const cardHeight = 128;
+      doc.roundedRect(pageLeft, cardY, contentWidth, cardHeight, 14).fill(softLavender);
+
+      const col1X = pageLeft + 22;
+      const col2X = pageLeft + 290;
+
+      const drawInfoField = (label: string, value: string, x: number, y: number) => {
+        doc.fillColor(mutedText).font(regularFont).fontSize(8.5).text(label, x, y);
+        doc.fillColor(darkText).font(boldFont).fontSize(10.5).text(value, x, y + 13, {
+          width: 210,
+        });
       };
 
-      addRow('Base Monthly Salary', this.formatCurrency(data.baseSalary), true);
-      data.earnings.forEach((e) => addRow(`+ ${e.name}`, this.formatCurrency(e.amount)));
-      addRow('Total Earnings', this.formatCurrency(data.totalEarnings), true);
-      doc.moveDown(0.3);
+      drawInfoField('Employee name', data.employeeName, col1X, cardY + 16);
+      drawInfoField('Employee ID', data.employeeCode, col2X, cardY + 16);
+      drawInfoField('Department', data.department, col1X, cardY + 52);
+      drawInfoField('Designation', data.designation, col2X, cardY + 52);
+      drawInfoField(
+        'Pay period',
+        data.payPeriod || `${data.monthName} ${data.year}`,
+        col1X,
+        cardY + 88,
+      );
 
-      data.deductions.forEach((d) => addRow(`- ${d.name}`, this.formatCurrency(d.amount)));
-      addRow('Total Deductions', this.formatCurrency(data.totalDeductions), true);
-      doc.moveDown(0.5);
+      // Payment Status Pill
+      doc
+        .fillColor(mutedText)
+        .font(regularFont)
+        .fontSize(8.5)
+        .text('Payment status', col2X, cardY + 88);
 
-      doc.moveTo(40, doc.y).lineTo(555, doc.y).stroke('#94A3B8');
-      doc.moveDown(0.5);
+      const isPaid = data.remainingAmount <= 0 && data.netSalary > 0;
+      const isPartial = !isPaid && data.totalPaid > 0;
+      const statusLabel = isPaid ? 'Paid' : isPartial ? 'Partially paid' : 'Unpaid';
+      const pillBg = isPaid ? '#DCFCE7' : isPartial ? '#E0F2FE' : '#FEF3C7';
+      const pillText = isPaid ? '#15803D' : isPartial ? '#0369A1' : '#92400E';
 
-      addRow('Net Salary (Base + Earnings - Deductions)', this.formatCurrency(data.netSalary), true);
-      addRow('Less: Advance Payments', this.formatCurrency(data.totalAdvances));
-      addRow('Less: Salary Already Paid', this.formatCurrency(data.totalPaid));
-      doc.moveDown(0.3);
-      addRow('Remaining Payable Balance', this.formatCurrency(data.remainingAmount), true);
+      doc.roundedRect(col2X, cardY + 102, 74, 18, 9).fill(pillBg);
+      doc
+        .fillColor(pillText)
+        .font(boldFont)
+        .fontSize(8.5)
+        .text(statusLabel, col2X, cardY + 105.5, { width: 74, align: 'center' });
 
-      doc.moveDown(3);
-      doc.fontSize(10).font('Helvetica').text('___________________________', 380);
-      doc.text('Authorized Signatory', 410);
+      // Earnings & Deductions Breakdown
+      let cursorY = cardY + cardHeight + 24;
+
+      const drawLineRow = (
+        label: string,
+        value: string,
+        options: { bold?: boolean; color?: string; divider?: boolean } = {},
+      ) => {
+        const font = options.bold ? boldFont : regularFont;
+        doc
+          .fillColor(options.color || darkText)
+          .font(font)
+          .fontSize(10.5)
+          .text(label, pageLeft + 4, cursorY, { width: 320 });
+        doc
+          .fillColor(options.color || darkText)
+          .font(font)
+          .fontSize(10.5)
+          .text(value, pageLeft + 320, cursorY, { width: 191, align: 'right' });
+        cursorY += 20;
+
+        if (options.divider) {
+          doc
+            .moveTo(pageLeft + 4, cursorY - 4)
+            .lineTo(pageLeft + contentWidth - 4, cursorY - 4)
+            .lineWidth(0.75)
+            .strokeColor(dividerColor)
+            .stroke();
+          cursorY += 6;
+        }
+      };
+
+      // EARNINGS Section
+      doc
+        .fillColor(indigo)
+        .font(boldFont)
+        .fontSize(9)
+        .text('EARNINGS', pageLeft + 4, cursorY);
+      cursorY += 18;
+
+      const extraEarnings = [
+        ...data.earnings,
+        ...(data.overtimePay && data.overtimePay > 0
+          ? [{ name: 'Overtime pay', amount: data.overtimePay }]
+          : []),
+        ...(data.totalDailyBata && data.totalDailyBata > 0
+          ? [{ name: 'Daily bata', amount: data.totalDailyBata }]
+          : []),
+      ];
+
+      const computedTotalEarnings =
+        Number(data.baseSalary || 0) +
+        extraEarnings.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+
+      drawLineRow(
+        'Base monthly salary',
+        this.formatCurrency(data.baseSalary, fonts.hasRupee),
+        { divider: true },
+      );
+      extraEarnings.forEach((e) => {
+        drawLineRow(e.name, this.formatCurrency(e.amount, fonts.hasRupee), {
+          divider: true,
+        });
+      });
+      drawLineRow(
+        'Total earnings',
+        this.formatCurrency(computedTotalEarnings, fonts.hasRupee),
+        { bold: true },
+      );
+
+      cursorY += 12;
+
+      // DEDUCTIONS Section
+      doc
+        .fillColor(indigo)
+        .font(boldFont)
+        .fontSize(9)
+        .text('DEDUCTIONS', pageLeft + 4, cursorY);
+      cursorY += 18;
+
+      if (data.deductions.length === 0) {
+        drawLineRow('No deductions', this.formatCurrency(0, fonts.hasRupee), {
+          color: mutedText,
+          divider: true,
+        });
+      } else {
+        data.deductions.forEach((d) => {
+          drawLineRow(d.name, this.formatCurrency(d.amount, fonts.hasRupee), {
+            divider: true,
+          });
+        });
+      }
+
+      const computedTotalDeductions = data.deductions.reduce(
+        (sum, d) => sum + Number(d.amount || 0),
+        0,
+      );
+      drawLineRow(
+        'Total deductions',
+        this.formatCurrency(computedTotalDeductions, fonts.hasRupee),
+        { bold: true },
+      );
+
+      cursorY += 12;
+
+      // Net Salary Highlight Strip
+      const computedNetSalary = Math.max(
+        0,
+        computedTotalEarnings - computedTotalDeductions,
+      );
+      doc.roundedRect(pageLeft, cursorY, contentWidth, 38, 10).fill(softLavender);
+      doc
+        .fillColor(darkText)
+        .font(boldFont)
+        .fontSize(12)
+        .text('Net salary', pageLeft + 18, cursorY + 11);
+      doc
+        .fillColor(darkText)
+        .font(boldFont)
+        .fontSize(12)
+        .text(
+          this.formatCurrency(computedNetSalary, fonts.hasRupee),
+          pageLeft + 300,
+          cursorY + 11,
+          { width: 197, align: 'right' },
+        );
+
+      cursorY += 54;
+
+      // Less: Advances & Paid
+      drawLineRow(
+        'Less: advance payments',
+        `- ${this.formatCurrency(data.totalAdvances, fonts.hasRupee)}`,
+        { color: mutedText, divider: true },
+      );
+      drawLineRow(
+        'Less: salary already paid',
+        `- ${this.formatCurrency(data.totalPaid, fonts.hasRupee)}`,
+        { color: mutedText },
+      );
+
+      cursorY += 12;
+
+      // Remaining Payable Balance Banner
+      const computedRemaining = Math.max(
+        0,
+        computedNetSalary - Number(data.totalAdvances || 0) - Number(data.totalPaid || 0),
+      );
+      doc.roundedRect(pageLeft, cursorY, contentWidth, 58, 12).fill(indigo);
+      doc
+        .fillColor('#FFFFFF')
+        .font(boldFont)
+        .fontSize(11.5)
+        .text('Remaining payable balance', pageLeft + 20, cursorY + 13);
+      doc
+        .fillColor('#E0E7FF')
+        .font(regularFont)
+        .fontSize(8.5)
+        .text(
+          'Net salary – advances – salary already paid',
+          pageLeft + 20,
+          cursorY + 31,
+        );
+      doc
+        .fillColor('#FFFFFF')
+        .font(boldFont)
+        .fontSize(18)
+        .text(
+          this.formatCurrency(computedRemaining, fonts.hasRupee),
+          pageLeft + 290,
+          cursorY + 16,
+          { width: 205, align: 'right' },
+        );
+
+      // Footer
+      const footerY = Math.min(doc.page.height - 68, cursorY + 86);
+      const generatedDate = new Date().toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      });
+
+      doc
+        .fillColor(mutedText)
+        .font(regularFont)
+        .fontSize(8.5)
+        .text(`Generated on ${generatedDate}`, pageLeft, footerY)
+        .text('This is a computer-generated payslip.', pageLeft, footerY + 13);
 
       doc.end();
     });

@@ -18,14 +18,30 @@ export interface EmployeeItem {
   employeeCode: string;
   fullName: string;
   designation: string;
-  department?: { name: string };
+  profilePhotoUrl?: string | null;
+  branchId?: string;
+  departmentId?: string;
+  branch?: { id: string; name: string };
+  department?: { id: string; name: string };
   salaryStructure?: { baseSalary: string | number } | null;
+}
+
+export interface BranchItem {
+  id: string;
+  name: string;
+}
+
+export interface DepartmentItem {
+  id: string;
+  name: string;
+  branchId?: string;
 }
 
 export interface CalendarDay {
   id: string | null;
   date: string; // YYYY-MM-DD
   status: string;
+  hasPendingLeave?: boolean;
   clockIn: string | null;
   clockOut: string | null;
   workingHours: number;

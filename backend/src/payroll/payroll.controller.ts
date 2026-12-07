@@ -99,9 +99,13 @@ export class PayrollController {
     @CurrentUser() user: AuthUser,
     @Body()
     body: {
-      payrollId: string;
+      payrollId?: string;
+      employeeId?: string;
+      month?: number;
+      year?: number;
       amount: number;
       paymentMode: PaymentMode;
+      paymentDate?: string;
       description?: string;
     },
   ) {

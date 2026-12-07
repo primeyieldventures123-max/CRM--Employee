@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, KeyRound } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { api } from '../../lib/api';
 import { Button, Card, Modal } from '../../components/ui/Primitives';
 
@@ -7,7 +7,6 @@ export const AdminSettingsPage: React.FC = () => {
   const [branches, setBranches] = useState<any[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
   const [shifts, setShifts] = useState<any[]>([]);
-  const [auditLogs, setAuditLogs] = useState<any[]>([]);
 
   const [branchModal, setBranchModal] = useState(false);
   const [deptModal, setDeptModal] = useState(false);
@@ -23,20 +22,15 @@ export const AdminSettingsPage: React.FC = () => {
     branchId: '',
   });
 
-  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '' });
-  const [pwMsg, setPwMsg] = useState('');
-
   const load = async () => {
-    const [b, d, s, a] = await Promise.all([
+    const [b, d, s] = await Promise.all([
       api.get('/settings/branches'),
       api.get('/settings/departments'),
       api.get('/settings/shifts'),
-      api.get('/settings/audit-logs'),
     ]);
     setBranches(b.data);
     setDepartments(d.data);
     setShifts(s.data);
-    setAuditLogs(a.data);
     if (b.data[0]) {
       setDeptForm((f) => ({ ...f, branchId: f.branchId || b.data[0].id }));
       setShiftForm((f) => ({ ...f, branchId: f.branchId || b.data[0].id }));
@@ -72,18 +66,6 @@ export const AdminSettingsPage: React.FC = () => {
     setShiftModal(false);
     setShiftForm((f) => ({ ...f, name: '' }));
     load();
-  };
-
-  const handleChangePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPwMsg('');
-    try {
-      const res = await api.post('/auth/change-password', pwForm);
-      setPwMsg(res.data.message || 'Password updated');
-      setPwForm({ currentPassword: '', newPassword: '' });
-    } catch (err: any) {
-      setPwMsg(err.response?.data?.message || 'Failed to update password');
-    }
   };
 
   return (
@@ -142,51 +124,6 @@ export const AdminSettingsPage: React.FC = () => {
           </div>
         </Card>
       </div>
-
-      <Card className="max-w-md p-5 space-y-3">
-        <div className="flex items-center gap-2">
-          <KeyRound className="h-4 w-4 text-[#263B70]" />
-          <h3 className="font-semibold">Change Admin Password</h3>
-        </div>
-        <form onSubmit={handleChangePassword} className="space-y-3">
-          <input
-            required
-            type="password"
-            placeholder="Current Password"
-            value={pwForm.currentPassword}
-            onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-          />
-          <input
-            required
-            type="password"
-            minLength={6}
-            placeholder="New Password (min 6 chars)"
-            value={pwForm.newPassword}
-            onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-          />
-          {pwMsg && <p className="text-xs text-blue-600">{pwMsg}</p>}
-          <Button type="submit" size="sm">Update Password</Button>
-        </form>
-      </Card>
-
-      <Card className="p-5 space-y-3">
-        <h3 className="font-semibold">Recent Audit Logs</h3>
-        <div className="max-h-64 overflow-y-auto space-y-2 text-xs">
-          {auditLogs.map((log) => (
-            <div key={log.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-2.5">
-              <div>
-                <span className="font-semibold">{log.action}</span> • {log.entity}
-                <p className="text-muted-foreground">By {log.admin?.fullName || 'System'}</p>
-              </div>
-              <span className="text-muted-foreground">
-                {new Date(log.createdAt).toLocaleString('en-IN')}
-              </span>
-            </div>
-          ))}
-        </div>
-      </Card>
 
       <Modal open={branchModal} onClose={() => setBranchModal(false)} title="Add Branch">
         <form onSubmit={createBranch} className="space-y-3">
