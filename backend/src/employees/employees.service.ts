@@ -4,12 +4,106 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { EmploymentStatus } from '@prisma/client';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import * as fs from 'fs';
+import * as path from 'path';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateEmployeeDto, UpdateEmployeeDto } from './dto/employees.dto';
 
+type UploadFolder = 'profile-photo' | 'gov-id' | 'bank-passbook';
+
 @Injectable()
 export class EmployeesService {
-  constructor(private prisma: PrismaService) {}
+  private supabase: SupabaseClient | null = null;
+  private storageBucket = process.env.SUPABASE_STORAGE_BUCKET || 'Sangamam-staff-documents';
+
+  constructor(private prisma: PrismaService) {
+    const url = process.env.SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (url && key) {
+      this.supabase = createClient(url, key, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+    }
+  }
+
+  private sanitizeName(name: string): string {
+    return (
+      name
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'staff'
+    );
+  }
+
+  private async removeExistingUpload(existingUrl?: string | null) {
+    if (!existingUrl) return;
+
+    if (this.supabase && existingUrl.includes(`/object/public/${this.storageBucket}/`)) {
+      const objectPath = existingUrl.split(`/object/public/${this.storageBucket}/`)[1];
+      if (objectPath) {
+        await this.supabase.storage
+          .from(this.storageBucket)
+          .remove([decodeURIComponent(objectPath)])
+          .catch(() => undefined);
+      }
+      return;
+    }
+
+    if (!existingUrl.startsWith('/uploads/')) return;
+    const filePath = path.join(process.cwd(), existingUrl.replace(/^\//, ''));
+    try {
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+
+  private async persistUpload(
+    value: string | undefined,
+    folder: UploadFolder,
+    employeeName: string,
+    previousUrl?: string | null,
+  ): Promise<string | undefined> {
+    if (value === undefined) return undefined;
+    if (value === '') {
+      await this.removeExistingUpload(previousUrl);
+      return '';
+    }
+    const match = value.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
+    if (!match) return value;
+
+    const rawExt = match[1].toLowerCase();
+    const ext = rawExt === 'jpeg' ? 'jpg' : rawExt.replace(/[^a-z0-9]/g, '') || 'png';
+    const contentType = `image/${rawExt === 'jpg' ? 'jpeg' : rawExt}`;
+    const buffer = Buffer.from(match[2], 'base64');
+    const filename = `${this.sanitizeName(employeeName)}-${Date.now()}.${ext}`;
+    const objectPath = `${folder}/${filename}`;
+
+    if (this.supabase) {
+      const { error } = await this.supabase.storage
+        .from(this.storageBucket)
+        .upload(objectPath, buffer, { contentType, upsert: true });
+
+      if (error) {
+        throw new BadRequestException(`Storage upload failed: ${error.message}`);
+      }
+
+      await this.removeExistingUpload(previousUrl);
+      const { data } = this.supabase.storage
+        .from(this.storageBucket)
+        .getPublicUrl(objectPath);
+      return data.publicUrl;
+    }
+
+    const dir = path.join(process.cwd(), 'uploads', folder);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, filename), buffer);
+
+    await this.removeExistingUpload(previousUrl);
+    return `/uploads/${folder}/${filename}`;
+  }
 
   private async generateEmployeeCode(): Promise<string> {
     const count = await this.prisma.employee.count();
@@ -36,6 +130,21 @@ export class EmployeesService {
     }
 
     const employeeCode = await this.generateEmployeeCode();
+    const profilePhotoUrl = await this.persistUpload(
+      dto.profilePhotoUrl,
+      'profile-photo',
+      dto.fullName,
+    );
+    const govIdPhotoUrl = await this.persistUpload(
+      dto.govIdPhotoUrl,
+      'gov-id',
+      dto.fullName,
+    );
+    const bankPassbookUrl = await this.persistUpload(
+      dto.bankPassbookUrl,
+      'bank-passbook',
+      dto.fullName,
+    );
 
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.employee.create({
@@ -44,12 +153,20 @@ export class EmployeesService {
           email: dto.email ? dto.email.toLowerCase() : null,
           fullName: dto.fullName,
           phone: dto.phone,
+          alternatePhone: dto.alternatePhone,
           address: dto.address,
           dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : null,
+          gender: dto.gender,
           bloodGroup: dto.bloodGroup,
           maritalStatus: dto.maritalStatus,
           govIdNumber: dto.govIdNumber,
-          govIdPhotoUrl: dto.govIdPhotoUrl,
+          govIdPhotoUrl,
+          profilePhotoUrl,
+          bankPassbookUrl,
+          paymentMethod: dto.paymentMethod || 'BANK_ACCOUNT',
+          bankAccountNumber: dto.bankAccountNumber,
+          bankIfsc: dto.bankIfsc,
+          upiId: dto.upiId,
           emergencyContactName: dto.emergencyContactName,
           emergencyContactPhone: dto.emergencyContactPhone,
           designation: dto.designation,
@@ -110,7 +227,9 @@ export class EmployeesService {
         department: true,
         branch: true,
         shift: true,
-        salaryStructure: true,
+        salaryStructure: {
+          include: { components: true },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -143,12 +262,39 @@ export class EmployeesService {
     const existing = await this.prisma.employee.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Employee not found');
 
-    const { baseSalary, ...empData } = dto;
+    const { baseSalary, dateOfBirth, joiningDate, ...empData } = dto;
+    const effectiveName = dto.fullName || existing.fullName;
+
+    const profilePhotoUrl = await this.persistUpload(
+      dto.profilePhotoUrl,
+      'profile-photo',
+      effectiveName,
+      existing.profilePhotoUrl,
+    );
+    const govIdPhotoUrl = await this.persistUpload(
+      dto.govIdPhotoUrl,
+      'gov-id',
+      effectiveName,
+      existing.govIdPhotoUrl,
+    );
+    const bankPassbookUrl = await this.persistUpload(
+      dto.bankPassbookUrl,
+      'bank-passbook',
+      effectiveName,
+      existing.bankPassbookUrl,
+    );
 
     return this.prisma.$transaction(async (tx) => {
       const emp = await tx.employee.update({
         where: { id },
-        data: empData,
+        data: {
+          ...empData,
+          ...(profilePhotoUrl !== undefined ? { profilePhotoUrl } : {}),
+          ...(govIdPhotoUrl !== undefined ? { govIdPhotoUrl } : {}),
+          ...(bankPassbookUrl !== undefined ? { bankPassbookUrl } : {}),
+          ...(dateOfBirth ? { dateOfBirth: new Date(dateOfBirth) } : {}),
+          ...(joiningDate ? { joiningDate: new Date(joiningDate) } : {}),
+        },
         include: { department: true, branch: true, shift: true, salaryStructure: true },
       });
 

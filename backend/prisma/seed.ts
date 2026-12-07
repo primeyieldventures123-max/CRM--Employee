@@ -2,7 +2,6 @@ import {
   PrismaClient,
   EmploymentStatus,
   PaymentMode,
-  ComponentType,
 } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
@@ -129,12 +128,6 @@ async function main() {
       create: {
         employeeId: emp.id,
         baseSalary: e.baseSalary,
-        components: {
-          create: [
-            { name: 'HRA', type: ComponentType.EARNING, amount: 2000 },
-            { name: 'PF Contribution', type: ComponentType.DEDUCTION, amount: 1200 },
-          ],
-        },
       },
     });
   }

@@ -163,20 +163,32 @@ export class ReportsService {
     };
   }
 
-  async getTimeDetailReport(period: 'weekly' | 'monthly' | 'yearly', employeeId?: string) {
+  async getTimeDetailReport(
+    period: 'weekly' | 'monthly' | 'yearly',
+    employeeId?: string,
+    month?: number,
+    year?: number,
+  ) {
     const now = new Date();
+    const y = year || now.getFullYear();
+    const m = month || now.getMonth() + 1;
     let startDate: Date;
+    let endDate: Date;
+
     if (period === 'weekly') {
+      endDate = now;
       startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     } else if (period === 'yearly') {
-      startDate = new Date(Date.UTC(now.getFullYear(), 0, 1));
+      startDate = new Date(Date.UTC(y, 0, 1));
+      endDate = new Date(Date.UTC(y, 11, 31, 23, 59, 59));
     } else {
-      startDate = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
+      startDate = new Date(Date.UTC(y, m - 1, 1));
+      endDate = new Date(Date.UTC(y, m, 0, 23, 59, 59));
     }
 
     return this.prisma.attendance.findMany({
       where: {
-        date: { gte: startDate, lte: now },
+        date: { gte: startDate, lte: endDate },
         ...(employeeId ? { employeeId } : {}),
       },
       include: {
@@ -184,6 +196,7 @@ export class ReportsService {
           select: {
             employeeCode: true,
             fullName: true,
+            profilePhotoUrl: true,
             department: { select: { name: true } },
           },
         },
@@ -195,18 +208,20 @@ export class ReportsService {
   async getEmployeePaymentReport(
     period: 'weekly' | 'monthly' | 'yearly' = 'monthly',
     employeeId?: string,
+    month?: number,
+    year?: number,
   ) {
     const now = new Date();
-    const month = now.getMonth() + 1;
-    const year = now.getFullYear();
+    const m = month || now.getMonth() + 1;
+    const y = year || now.getFullYear();
 
     const where: any = {};
     if (employeeId) where.employeeId = employeeId;
     if (period === 'weekly' || period === 'monthly') {
-      where.month = month;
-      where.year = year;
+      where.month = m;
+      where.year = y;
     } else {
-      where.year = year;
+      where.year = y;
     }
 
     return this.prisma.payroll.findMany({
@@ -217,6 +232,7 @@ export class ReportsService {
             employeeCode: true,
             fullName: true,
             designation: true,
+            profilePhotoUrl: true,
             department: { select: { name: true } },
           },
         },
@@ -228,10 +244,11 @@ export class ReportsService {
   async getCompanyPaymentReport(
     period: 'weekly' | 'monthly' | 'yearly' = 'monthly',
     year?: number,
+    month?: number,
   ) {
     const now = new Date();
     const y = year || now.getFullYear();
-    const m = now.getMonth() + 1;
+    const m = month || now.getMonth() + 1;
 
     const filter: any = { year: y };
     if (period === 'weekly' || period === 'monthly') {

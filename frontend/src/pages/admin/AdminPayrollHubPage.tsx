@@ -1,268 +1,288 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  CreditCard,
-  DollarSign,
-  Download,
-  FileSpreadsheet,
-  FileText,
-  Filter,
-  Play,
-  Plus,
-  Trash2,
-  Umbrella,
-} from 'lucide-react';
-import { api, formatINR } from '../../lib/api';
-import { Badge, Button, Card, Modal } from '../../components/ui/Primitives';
-import {
-  AddAdvanceModal,
-  AttendanceCalendarModal,
-  DayUpdateModal,
-  SalarySummaryModal,
-} from './payroll/PayrollModals';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { api } from '../../lib/api';
+import { getSocket } from '../../lib/socket';
+import { Card, StaffAvatar } from '../../components/ui/Primitives';
+import { GlassMonthPicker } from '../../components/ui/GlassDatePicker';
+import { DayUpdateModal } from './payroll/PayrollModals';
+import { PayrollPayslipView } from './payroll/PayrollPayslipView';
+import { AddAdvanceView, MarkSalaryPaidView } from './payroll/PayrollSubViews';
 import {
   AdvanceRecord,
+  BranchItem,
   CalendarDay,
-  DailyBataRecord,
+  DepartmentItem,
   EmployeeItem,
   MONTH_NAMES,
   PaymentTransactionRecord,
   PayrollRecord,
   downloadBlob,
-  formatHoursMinutes,
 } from './payroll/types';
 
-type HubTab = 'calendar' | 'records' | 'dashboard';
+type PayrollView = 'list' | 'payslip' | 'add-advance' | 'mark-paid';
+type StatusFilter = 'ALL' | 'UNPAID' | 'PAID' | 'ADVANCE';
+
+const formatCompactINR = (val: number) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: Number.isInteger(val) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(val || 0);
 
 export const AdminPayrollHubPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const now = new Date();
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
-  const [tab, setTab] = useState<HubTab>('calendar');
+  const [monthPickerOpen, setMonthPickerOpen] = useState(false);
 
+  const [view, setView] = useState<PayrollView>('list');
+
+  // Master data
   const [employees, setEmployees] = useState<EmployeeItem[]>([]);
-  const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
+  const [branches, setBranches] = useState<BranchItem[]>([]);
+  const [departments, setDepartments] = useState<DepartmentItem[]>([]);
 
-  const [calendar, setCalendar] = useState<CalendarDay[]>([]);
+  // Monthly payroll data
   const [payrolls, setPayrolls] = useState<PayrollRecord[]>([]);
   const [advances, setAdvances] = useState<AdvanceRecord[]>([]);
-  const [dailyBatas, setDailyBatas] = useState<DailyBataRecord[]>([]);
   const [transactions, setTransactions] = useState<PaymentTransactionRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [calendar, setCalendar] = useState<CalendarDay[]>([]);
 
-  // Modals
-  const [calendarModalOpen, setCalendarModalOpen] = useState(false);
-  const [addAdvanceOpen, setAddAdvanceOpen] = useState(false);
-  const [summaryOpen, setSummaryOpen] = useState(false);
+  // List filters
+  const [branchFilter, setBranchFilter] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
+
+  // Selection & modals
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [selectedDay, setSelectedDay] = useState<CalendarDay | null>(null);
-  const [summaryEmployeeId, setSummaryEmployeeId] = useState<string>('');
-
-  // Pay / Settle Modal (from Monthly Salary Dashboard)
-  const [payModalPayroll, setPayModalPayroll] = useState<PayrollRecord | null>(null);
-  const [payAmount, setPayAmount] = useState('');
-  const [payMode, setPayMode] = useState<'CASH' | 'UPI' | 'BANK_TRANSFER'>('BANK_TRANSFER');
-  const [payDesc, setPayDesc] = useState('');
-  const [paying, setPaying] = useState(false);
-
-  // Tab 2 Filters
-  const [recordEmployeeFilter, setRecordEmployeeFilter] = useState('');
-  const [recordTypeFilter, setRecordTypeFilter] = useState<'ALL' | 'ADVANCE' | 'BATA' | 'SALARY'>('ALL');
-
-  // Export scope
+  const [deleteAdvanceId, setDeleteAdvanceId] = useState<string | null>(null);
+  const [deletingAdvance, setDeletingAdvance] = useState(false);
   const [exportScope, setExportScope] = useState<'selected' | 'all'>('selected');
-  const [processingPayroll, setProcessingPayroll] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [calendarLoading, setCalendarLoading] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
-  const loadEmployees = async () => {
-    const res = await api.get('/employees');
-    const list: EmployeeItem[] = res.data || [];
-    setEmployees(list);
-    if (!selectedEmployeeId && list.length > 0) {
-      setSelectedEmployeeId(list[0].id);
+  const loadMasterData = useCallback(async () => {
+    const [empRes, branchRes, deptRes] = await Promise.all([
+      api.get('/employees'),
+      api.get('/settings/branches'),
+      api.get('/settings/departments'),
+    ]);
+    const empList: EmployeeItem[] = empRes.data || [];
+    setEmployees(empList);
+    setBranches(branchRes.data || []);
+    setDepartments(deptRes.data || []);
+    if (!selectedEmployeeId && empList.length > 0) {
+      setSelectedEmployeeId(empList[0].id);
     }
-  };
+  }, [selectedEmployeeId]);
 
-  const loadMonthData = async (empId: string, m: number, y: number) => {
+  const loadMonthData = useCallback(async (m: number, y: number) => {
     setLoading(true);
     try {
-      const [payRes, advRes, bataRes, txRes, calRes] = await Promise.all([
+      const [payRes, advRes, txRes] = await Promise.all([
         api.get('/payroll', { params: { month: m, year: y } }),
         api.get('/payroll/advances', { params: { month: m, year: y } }),
-        api.get('/payroll/daily-bata', { params: { month: m, year: y } }),
         api.get('/payroll/transactions', { params: { month: m, year: y } }),
-        empId
-          ? api.get(`/attendance/employee/${empId}/calendar`, { params: { month: m, year: y } })
-          : Promise.resolve({ data: [] }),
       ]);
       setPayrolls(payRes.data || []);
       setAdvances(advRes.data || []);
-      setDailyBatas(bataRes.data || []);
       setTransactions(txRes.data || []);
-      setCalendar(calRes.data || []);
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    loadEmployees();
   }, []);
 
+  const loadEmployeeCalendar = useCallback(async (empId: string, m: number, y: number) => {
+    if (!empId) {
+      setCalendar([]);
+      return;
+    }
+    setCalendarLoading(true);
+    try {
+      const res = await api.get(`/attendance/employee/${empId}/calendar`, {
+        params: { month: m, year: y },
+      });
+      setCalendar(res.data || []);
+    } finally {
+      setCalendarLoading(false);
+    }
+  }, []);
+
+  const refreshAll = useCallback(async () => {
+    await Promise.all([loadMasterData(), loadMonthData(month, year)]);
+    if (selectedEmployeeId) {
+      await loadEmployeeCalendar(selectedEmployeeId, month, year);
+    }
+  }, [loadMasterData, loadMonthData, loadEmployeeCalendar, month, year, selectedEmployeeId]);
+
   useEffect(() => {
-    loadMonthData(selectedEmployeeId, month, year);
-  }, [selectedEmployeeId, month, year]);
+    loadMasterData();
+  }, [loadMasterData]);
+
+  useEffect(() => {
+    const empParam = searchParams.get('employeeId');
+    if (empParam && employees.some((e) => e.id === empParam)) {
+      setSelectedEmployeeId(empParam);
+      setView('payslip');
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, employees, setSearchParams]);
+
+  useEffect(() => {
+    loadMonthData(month, year);
+  }, [month, year, loadMonthData]);
+
+  useEffect(() => {
+    if (selectedEmployeeId && view === 'payslip') {
+      loadEmployeeCalendar(selectedEmployeeId, month, year);
+    }
+  }, [selectedEmployeeId, month, year, view, loadEmployeeCalendar]);
+
+  // Live sync on window focus, staff-updated, & socket events (attendance / leave / payroll updates)
+  useEffect(() => {
+    const onFocus = () => {
+      refreshAll();
+    };
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('staff-updated', onFocus);
+
+    const socket = getSocket();
+    const onSyncEvent = () => {
+      refreshAll();
+    };
+    socket.on('attendance:updated', onSyncEvent);
+    socket.on('leave:updated', onSyncEvent);
+    socket.on('payroll:updated', onSyncEvent);
+
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('staff-updated', onFocus);
+      socket.off('attendance:updated', onSyncEvent);
+      socket.off('leave:updated', onSyncEvent);
+      socket.off('payroll:updated', onSyncEvent);
+    };
+  }, [refreshAll]);
+
+  const payrollByEmpId = useMemo(() => {
+    const map = new Map<string, PayrollRecord>();
+    payrolls.forEach((p) => map.set(p.employeeId, p));
+    return map;
+  }, [payrolls]);
+
+  const advancesByEmpId = useMemo(() => {
+    const map = new Map<string, AdvanceRecord[]>();
+    advances.forEach((a) => {
+      const list = map.get(a.employeeId) || [];
+      list.push(a);
+      map.set(a.employeeId, list);
+    });
+    return map;
+  }, [advances]);
+
+  const transactionsByEmpId = useMemo(() => {
+    const map = new Map<string, PaymentTransactionRecord[]>();
+    transactions.forEach((t) => {
+      const list = map.get(t.employeeId) || [];
+      list.push(t);
+      map.set(t.employeeId, list);
+    });
+    return map;
+  }, [transactions]);
+
+  // Available departments filtered by selected branch
+  const visibleDepartments = useMemo(() => {
+    if (!branchFilter) return departments;
+    return departments.filter((d) => d.branchId === branchFilter);
+  }, [departments, branchFilter]);
+
+  // Enriched staff rows for Image 3
+  const staffRows = useMemo(() => {
+    return employees
+      .map((emp) => {
+        const payroll = payrollByEmpId.get(emp.id);
+        const empAdvances = advancesByEmpId.get(emp.id) || [];
+        const advanceTotal = empAdvances.reduce((s, a) => s + Number(a.amount || 0), 0);
+        const baseSalary = Number(payroll?.baseSalary ?? emp.salaryStructure?.baseSalary ?? 0);
+        const netSalary = Number(payroll?.netSalary ?? baseSalary);
+        const totalPaid = Number(payroll?.totalPaid ?? 0);
+        const pending = Math.max(0, netSalary - advanceTotal - totalPaid);
+        const isPaid = pending === 0 && netSalary > 0;
+
+        return {
+          employee: emp,
+          payroll,
+          baseSalary,
+          netSalary,
+          advanceTotal,
+          totalPaid,
+          pending,
+          isPaid,
+        };
+      })
+      .sort((a, b) => a.employee.fullName.localeCompare(b.employee.fullName));
+  }, [employees, payrollByEmpId, advancesByEmpId]);
+
+  // Apply branch, department, and search filters (before status pill counts)
+  const baseFilteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return staffRows.filter((row) => {
+      if (branchFilter && (row.employee.branchId || row.employee.branch?.id) !== branchFilter) {
+        return false;
+      }
+      if (
+        departmentFilter &&
+        (row.employee.departmentId || row.employee.department?.id) !== departmentFilter
+      ) {
+        return false;
+      }
+      if (
+        q &&
+        !row.employee.fullName.toLowerCase().includes(q) &&
+        !row.employee.designation.toLowerCase().includes(q) &&
+        !row.employee.employeeCode.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [staffRows, branchFilter, departmentFilter, searchQuery]);
+
+  const counts = useMemo(() => {
+    const all = baseFilteredRows.length;
+    const unpaid = baseFilteredRows.filter((r) => !r.isPaid).length;
+    const paid = baseFilteredRows.filter((r) => r.isPaid).length;
+    const advance = baseFilteredRows.filter((r) => r.advanceTotal > 0).length;
+    return { all, unpaid, paid, advance };
+  }, [baseFilteredRows]);
+
+  const filteredRows = useMemo(() => {
+    if (statusFilter === 'UNPAID') return baseFilteredRows.filter((r) => !r.isPaid);
+    if (statusFilter === 'PAID') return baseFilteredRows.filter((r) => r.isPaid);
+    if (statusFilter === 'ADVANCE') return baseFilteredRows.filter((r) => r.advanceTotal > 0);
+    return baseFilteredRows;
+  }, [baseFilteredRows, statusFilter]);
+
+  const summaryTotals = useMemo(() => {
+    return filteredRows.reduce(
+      (acc, r) => ({
+        totalSalary: acc.totalSalary + r.netSalary,
+        advances: acc.advances + r.advanceTotal,
+        pending: acc.pending + r.pending,
+      }),
+      { totalSalary: 0, advances: 0, pending: 0 },
+    );
+  }, [filteredRows]);
 
   const selectedEmployee = useMemo(
     () => employees.find((e) => e.id === selectedEmployeeId) || employees[0],
     [employees, selectedEmployeeId],
   );
-
-  const summaryEmployee = useMemo(
-    () => employees.find((e) => e.id === summaryEmployeeId) || selectedEmployee,
-    [employees, summaryEmployeeId, selectedEmployee],
-  );
-
-  const employeeAdvances = useMemo(
-    () => advances.filter((a) => a.employeeId === selectedEmployeeId),
-    [advances, selectedEmployeeId],
-  );
-
-  const employeeBatas = useMemo(
-    () => dailyBatas.filter((b) => b.employeeId === selectedEmployeeId),
-    [dailyBatas, selectedEmployeeId],
-  );
-
-  const advanceDateSet = useMemo(() => {
-    const set = new Set<string>();
-    employeeAdvances.forEach((a) => {
-      if (a.paymentDate) set.add(new Date(a.paymentDate).toISOString().slice(0, 10));
-    });
-    return set;
-  }, [employeeAdvances]);
-
-  const selectedPayroll = useMemo(
-    () => payrolls.find((p) => p.employeeId === selectedEmployeeId),
-    [payrolls, selectedEmployeeId],
-  );
-
-  const summaryPayroll = useMemo(
-    () => payrolls.find((p) => p.employeeId === (summaryEmployee?.id || '')),
-    [payrolls, summaryEmployee],
-  );
-
-  const empAdvanceTotal = useMemo(
-    () => employeeAdvances.reduce((s, a) => s + Number(a.amount || 0), 0),
-    [employeeAdvances],
-  );
-
-  const empBataTotal = useMemo(
-    () => employeeBatas.reduce((s, b) => s + Number(b.amount || 0), 0),
-    [employeeBatas],
-  );
-
-  const summaryAdvanceTotal = useMemo(
-    () =>
-      advances
-        .filter((a) => a.employeeId === (summaryEmployee?.id || ''))
-        .reduce((s, a) => s + Number(a.amount || 0), 0),
-    [advances, summaryEmployee],
-  );
-
-  const summaryBataTotal = useMemo(
-    () =>
-      dailyBatas
-        .filter((b) => b.employeeId === (summaryEmployee?.id || ''))
-        .reduce((s, b) => s + Number(b.amount || 0), 0),
-    [dailyBatas, summaryEmployee],
-  );
-
-  // KPI stats for selected employee calendar
-  const stats = useMemo(() => {
-    const workingDays = calendar.filter(
-      (d) => d.status === 'PRESENT' || d.status === 'HALF_DAY',
-    ).length;
-    const totalHours = calendar.reduce((s, d) => s + Number(d.workingHours || 0), 0);
-    const avgHours = workingDays > 0 ? totalHours / workingDays : 0;
-    const approvedLeaves = calendar.filter((d) => d.status === 'LEAVE').length;
-    const incompleteOrAbsent = calendar.filter(
-      (d) => d.status === 'ABSENT' || (d.clockIn && !d.clockOut),
-    ).length;
-    return { workingDays, totalHours, avgHours, approvedLeaves, incompleteOrAbsent };
-  }, [calendar]);
-
-  // Balance payable for banner card
-  const bannerBalancePayable = useMemo(() => {
-    if (selectedPayroll) return Number(selectedPayroll.remainingAmount);
-    const base = Number(selectedEmployee?.salaryStructure?.baseSalary || 0);
-    return Math.max(0, base + empBataTotal - empAdvanceTotal);
-  }, [selectedPayroll, selectedEmployee, empBataTotal, empAdvanceTotal]);
-
-  // Unified records for Tab 2
-  const unifiedRecords = useMemo(() => {
-    const list: {
-      id: string;
-      kind: 'ADVANCE' | 'BATA' | 'SALARY';
-      employeeId: string;
-      employeeName: string;
-      date: string;
-      amount: number;
-      paymentMode: string;
-      description?: string | null;
-      receiptId?: string | null;
-    }[] = [];
-
-    advances.forEach((a) => {
-      list.push({
-        id: a.id,
-        kind: 'ADVANCE',
-        employeeId: a.employeeId,
-        employeeName: a.employee.fullName,
-        date: a.paymentDate,
-        amount: Number(a.amount),
-        paymentMode: a.paymentMode,
-        description: a.description,
-        receiptId: a.receipt?.id,
-      });
-    });
-
-    dailyBatas.forEach((b) => {
-      list.push({
-        id: b.id,
-        kind: 'BATA',
-        employeeId: b.employeeId,
-        employeeName: b.employee.fullName,
-        date: b.date,
-        amount: Number(b.amount),
-        paymentMode: b.paymentMode,
-        description: b.description || b.remarks,
-        receiptId: b.receipt?.id,
-      });
-    });
-
-    transactions
-      .filter((t) => t.type === 'SALARY' || t.type === 'BONUS')
-      .forEach((t) => {
-        list.push({
-          id: t.id,
-          kind: 'SALARY',
-          employeeId: t.employeeId,
-          employeeName: t.employee.fullName,
-          date: t.paymentDate,
-          amount: Number(t.amount),
-          paymentMode: t.paymentMode,
-          description: t.description,
-          receiptId: t.receipt?.id,
-        });
-      });
-
-    return list
-      .filter((r) => !recordEmployeeFilter || r.employeeId === recordEmployeeFilter)
-      .filter((r) => recordTypeFilter === 'ALL' || r.kind === recordTypeFilter)
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [advances, dailyBatas, transactions, recordEmployeeFilter, recordTypeFilter]);
 
   const prevMonth = () => {
     if (month === 1) {
@@ -282,52 +302,44 @@ export const AdminPayrollHubPage: React.FC = () => {
     }
   };
 
-  const handleProcessPayroll = async () => {
-    setProcessingPayroll(true);
+  const handleDownloadPayslip = async () => {
+    if (!selectedEmployee) return;
+    setDownloadingPdf(true);
     try {
-      await api.post('/payroll/process', { month, year });
-      await loadMonthData(selectedEmployeeId, month, year);
+      let payroll = payrollByEmpId.get(selectedEmployee.id);
+      if (!payroll) {
+        const res = await api.post('/payroll/process', {
+          month,
+          year,
+          employeeId: selectedEmployee.id,
+        });
+        payroll = res.data?.[0];
+        await loadMonthData(month, year);
+      }
+      if (payroll?.id) {
+        const pdfRes = await api.get(`/payroll/${payroll.id}/slip/pdf`, {
+          responseType: 'blob',
+        });
+        downloadBlob(pdfRes.data, `payslip-${selectedEmployee.employeeCode}-${month}-${year}.pdf`);
+      }
     } finally {
-      setProcessingPayroll(false);
+      setDownloadingPdf(false);
     }
   };
 
-  const handleDeleteRecord = async (kind: 'ADVANCE' | 'BATA' | 'SALARY', id: string) => {
-    if (kind === 'SALARY') return;
-    if (!window.confirm('Delete this payment record?')) return;
-    if (kind === 'ADVANCE') {
-      await api.delete(`/payroll/advances/${id}`);
-    } else if (kind === 'BATA') {
-      await api.delete(`/payroll/daily-bata/${id}`);
-    }
-    await loadMonthData(selectedEmployeeId, month, year);
+  const handleDeleteAdvance = (id: string) => {
+    setDeleteAdvanceId(id);
   };
 
-  const handleDownloadReceipt = async (receiptId: string) => {
-    const res = await api.get(`/payroll/receipts/${receiptId}/pdf`, { responseType: 'blob' });
-    downloadBlob(res.data, `receipt-${receiptId}.pdf`);
-  };
-
-  const handleDownloadPayslip = async (payrollId: string, code: string) => {
-    const res = await api.get(`/payroll/${payrollId}/slip/pdf`, { responseType: 'blob' });
-    downloadBlob(res.data, `payslip-${code}-${month}-${year}.pdf`);
-  };
-
-  const handleSettlePayment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!payModalPayroll || !payAmount) return;
-    setPaying(true);
+  const confirmDeleteAdvance = async () => {
+    if (!deleteAdvanceId) return;
+    setDeletingAdvance(true);
     try {
-      await api.post('/payroll/pay', {
-        payrollId: payModalPayroll.id,
-        amount: Number(payAmount),
-        paymentMode: payMode,
-        description: payDesc || 'Salary settlement',
-      });
-      setPayModalPayroll(null);
-      await loadMonthData(selectedEmployeeId, month, year);
+      await api.delete(`/payroll/advances/${deleteAdvanceId}`);
+      setDeleteAdvanceId(null);
+      await refreshAll();
     } finally {
-      setPaying(false);
+      setDeletingAdvance(false);
     }
   };
 
@@ -342,22 +354,11 @@ export const AdminPayrollHubPage: React.FC = () => {
     }
 
     if (format === 'pdf') {
-      if (selectedPayroll) {
-        await handleDownloadPayslip(selectedPayroll.id, selectedEmployee?.employeeCode || 'EMP');
-      } else if (selectedEmployee) {
-        const res = await api.post('/payroll/process', {
-          month,
-          year,
-          employeeId: selectedEmployee.id,
-        });
-        const id = res.data?.[0]?.id;
-        if (id) await handleDownloadPayslip(id, selectedEmployee.employeeCode);
-        await loadMonthData(selectedEmployeeId, month, year);
-      }
+      await handleDownloadPayslip();
       return;
     }
 
-    // CSV export of attendance summary
+    // CSV export
     const rows: string[] = ['Employee,Date,Status,Working Hours,Late Minutes'];
     if (exportScope === 'selected' && selectedEmployee) {
       calendar.forEach((d) => {
@@ -366,9 +367,9 @@ export const AdminPayrollHubPage: React.FC = () => {
         );
       });
     } else {
-      payrolls.forEach((p) => {
+      staffRows.forEach((r) => {
         rows.push(
-          `"${p.employee.fullName}",${MONTH_NAMES[month - 1]} ${year},${p.status},Base: ${p.baseSalary},Net: ${p.netSalary}`,
+          `"${r.employee.fullName}",${MONTH_NAMES[month - 1]} ${year},${r.isPaid ? 'PAID' : 'UNPAID'},Base: ${r.baseSalary},Pending: ${r.pending}`,
         );
       });
     }
@@ -376,708 +377,349 @@ export const AdminPayrollHubPage: React.FC = () => {
     downloadBlob(blob, `attendance-summary-${month}-${year}.csv`);
   };
 
-  const firstWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
-
   return (
     <div className="space-y-4">
-      {/* Top Header Card (Image 2 & 3) */}
-      <Card className="p-4 space-y-3">
-        <div className="flex items-start gap-2.5">
-          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#263B70]/10 text-[#263B70] dark:bg-[#263B70]/30 dark:text-blue-200">
-            <Calendar className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-base font-bold leading-tight sm:text-lg">
-              Attendance &amp; Salary Management
+      {/* ================================================================== */}
+      {/* VIEW 1: Payroll List (Image 3)                                     */}
+      {/* ================================================================== */}
+      {view === 'list' && (
+        <div className="space-y-3.5">
+          <div>
+            <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
+              Payroll
             </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Salary advances, real-time balance calculations, and PDF payslips.
+            <p className="text-xs text-muted-foreground">
+              Search a name or filter, then tap to open the payslip
             </p>
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          {/* Month-Year Pill */}
-          <div className="inline-flex items-center rounded-full border border-border bg-muted/50 px-1.5 py-1">
-            <button
-              type="button"
-              onClick={prevMonth}
-              className="rounded-full p-1 hover:bg-card"
-              aria-label="Previous month"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setCalendarModalOpen(true)}
-              className="flex items-center gap-1.5 px-2.5 text-xs font-semibold hover:text-[#263B70]"
-            >
-              <Calendar className="h-3.5 w-3.5 text-[#263B70] dark:text-blue-300" />
-              <span>
+          {/* Row 1: Month Selector + Branch */}
+          <div className="grid grid-cols-[1.25fr_1fr] gap-2">
+            <div className="flex items-center justify-between rounded-full bg-white/85 dark:bg-card/85 backdrop-blur-md px-1.5 py-1.5 shadow-[0_2px_10px_rgba(15,23,42,0.05)] border border-white/70 dark:border-white/10 min-w-0">
+              <button
+                type="button"
+                onClick={prevMonth}
+                aria-label="Previous month"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMonthPickerOpen(true)}
+                className="truncate rounded-full px-1.5 py-0.5 text-xs sm:text-sm font-semibold text-foreground hover:bg-slate-100/80 dark:hover:bg-slate-800 transition"
+              >
                 {MONTH_NAMES[month - 1]} {year}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={nextMonth}
-              className="rounded-full p-1 hover:bg-card"
-              aria-label="Next month"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
+              </button>
+              <button
+                type="button"
+                onClick={nextMonth}
+                aria-label="Next month"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
 
-          <Button
-            size="sm"
-            onClick={() => setAddAdvanceOpen(true)}
-            className="rounded-full px-4"
-          >
-            <Plus className="h-4 w-4" /> Add Advance
-          </Button>
-        </div>
-      </Card>
-
-      {/* 3 Navigation Tabs (Image 2 & 3) */}
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => setTab('calendar')}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-            tab === 'calendar'
-              ? 'bg-[#263B70] text-white shadow-sm'
-              : 'border border-border bg-card text-foreground hover:bg-muted'
-          }`}
-        >
-          <Calendar className="h-3.5 w-3.5" />
-          Attendance &amp; Salary Calendar
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setTab('records')}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-            tab === 'records'
-              ? 'bg-[#263B70] text-white shadow-sm'
-              : 'border border-border bg-card text-foreground hover:bg-muted'
-          }`}
-        >
-          <CreditCard className="h-3.5 w-3.5" />
-          Payment &amp; Advance Records
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setTab('dashboard')}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-            tab === 'dashboard'
-              ? 'bg-[#263B70] text-white shadow-sm'
-              : 'border border-border bg-card text-foreground hover:bg-muted'
-          }`}
-        >
-          <DollarSign className="h-3.5 w-3.5" />
-          Monthly Salary Dashboard
-        </button>
-      </div>
-
-      {/* ================================================================== */}
-      {/* TAB 1: Attendance & Salary Calendar (Image 2)                      */}
-      {/* ================================================================== */}
-      {tab === 'calendar' && (
-        <div className="space-y-4">
-          {/* Employee Selector */}
-          <Card className="flex flex-wrap items-center justify-between gap-2 p-3.5">
-            <span className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-              SELECT EMPLOYEE:
-            </span>
             <select
-              value={selectedEmployeeId}
-              onChange={(e) => setSelectedEmployeeId(e.target.value)}
-              className="min-w-0 w-full flex-1 rounded-xl border border-[#263B70]/40 bg-background px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#263B70]/30 sm:w-auto sm:min-w-[200px] sm:max-w-xs"
+              value={branchFilter}
+              onChange={(e) => {
+                setBranchFilter(e.target.value);
+                setDepartmentFilter('');
+              }}
+              aria-label="Filter by branch"
+              className="min-w-0 rounded-full bg-white/85 dark:bg-card/85 backdrop-blur-md px-3.5 py-2.5 text-xs sm:text-sm font-medium text-foreground shadow-[0_2px_10px_rgba(15,23,42,0.05)] border border-white/70 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-[#3832B8]/30"
             >
-              {employees.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  {emp.fullName} (₹{Number(emp.salaryStructure?.baseSalary || 0).toLocaleString('en-IN')})
+              <option value="">All Branches</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
                 </option>
               ))}
             </select>
-          </Card>
-
-          {/* 2x2 KPI Stats Grid */}
-          <div className="grid grid-cols-2 adaptive-grid-2 gap-3">
-            <Card className="p-3.5">
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Calendar className="h-3.5 w-3.5 text-[#263B70] dark:text-blue-300" />
-                <span>Working Days</span>
-              </div>
-              <p className="mt-1.5 text-xl font-bold">
-                {stats.workingDays} {stats.workingDays === 1 ? 'Day' : 'Days'}
-              </p>
-              <p className="text-[11px] text-muted-foreground">Recorded this period</p>
-            </Card>
-
-            <Card className="p-3.5">
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Clock className="h-3.5 w-3.5 text-[#299B55]" />
-                <span>Total Logged</span>
-              </div>
-              <p className="mt-1.5 text-xl font-bold">{formatHoursMinutes(stats.totalHours)}</p>
-              <p className="text-[11px] font-medium text-[#299B55]">
-                {formatHoursMinutes(stats.avgHours)}/day avg
-              </p>
-            </Card>
-
-            <Card className="p-3.5">
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Umbrella className="h-3.5 w-3.5 text-amber-500" />
-                <span>Approved Leave</span>
-              </div>
-              <p className="mt-1.5 text-xl font-bold">
-                {stats.approvedLeaves} {stats.approvedLeaves === 1 ? 'Day' : 'Days'}
-              </p>
-              <p className="text-[11px] text-muted-foreground">Paid allowance</p>
-            </Card>
-
-            <Card className="p-3.5">
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <AlertTriangle className="h-3.5 w-3.5 text-rose-500" />
-                <span>Absent / Incomplete</span>
-              </div>
-              <p className="mt-1.5 text-xl font-bold">
-                {stats.incompleteOrAbsent}{' '}
-                {stats.incompleteOrAbsent === 1 ? 'Day' : 'Days'}
-              </p>
-              <p className="text-[11px] font-medium text-rose-600">Marked absent / open</p>
-            </Card>
           </div>
 
-          {/* Salary Summary Banner */}
-          {selectedEmployee && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#299B55]/30 bg-[#299B55]/10 p-4">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wide text-[#003919] dark:text-emerald-300">
-                  {selectedEmployee.fullName.toUpperCase()} • SALARY SUMMARY ({MONTH_NAMES[month - 1].toUpperCase()} {year})
-                </p>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-xl font-bold text-[#003919] dark:text-emerald-100">
-                    {formatINR(bannerBalancePayable)}
-                  </span>
-                  <span className="text-xs text-muted-foreground">Balance Payable</span>
-                </div>
-              </div>
-              <Button
-                size="sm"
-                onClick={() => {
-                  setSummaryEmployeeId(selectedEmployee.id);
-                  setSummaryOpen(true);
-                }}
-                className="shrink-0 rounded-xl"
+          {/* Row 2: Search Name + Department */}
+          <div className="grid grid-cols-2 gap-2">
+            <div className="relative min-w-0">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search name"
+                className="w-full rounded-full bg-white/85 dark:bg-card/85 backdrop-blur-md py-2.5 pl-9 pr-3 text-xs sm:text-sm text-foreground placeholder:text-slate-400 shadow-[0_2px_10px_rgba(15,23,42,0.05)] border border-white/70 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-[#3832B8]/30"
+              />
+            </div>
+
+            <select
+              value={departmentFilter}
+              onChange={(e) => setDepartmentFilter(e.target.value)}
+              aria-label="Filter by department"
+              className="min-w-0 rounded-full bg-white/85 dark:bg-card/85 backdrop-blur-md px-3.5 py-2.5 text-xs sm:text-sm font-medium text-foreground shadow-[0_2px_10px_rgba(15,23,42,0.05)] border border-white/70 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-[#3832B8]/30"
+            >
+              <option value="">All Departments</option>
+              {visibleDepartments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Filter Pills */}
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: 'ALL', label: `All ${counts.all}` },
+                { id: 'UNPAID', label: `Unpaid ${counts.unpaid}` },
+                { id: 'PAID', label: `Paid ${counts.paid}` },
+                { id: 'ADVANCE', label: `Advance ${counts.advance}` },
+              ] as const
+            ).map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setStatusFilter(pill.id)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                  statusFilter === pill.id
+                    ? 'bg-[#3832B8] text-white shadow-sm'
+                    : 'bg-white/85 dark:bg-card/85 text-foreground shadow-[0_2px_8px_rgba(15,23,42,0.04)] border border-white/70 dark:border-white/10 hover:bg-white'
+                }`}
               >
-                View Summary
-              </Button>
+                {pill.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Summary Card */}
+          <div className="grid grid-cols-3 gap-2 rounded-2xl bg-white/85 dark:bg-card/85 backdrop-blur-md p-4 shadow-[0_2px_12px_rgba(15,23,42,0.05)] border border-white/70 dark:border-white/10">
+            <div>
+              <p className="text-[11px] text-muted-foreground">Total salary</p>
+              <p className="mt-0.5 text-sm sm:text-base font-extrabold text-foreground">
+                {formatCompactINR(summaryTotals.totalSalary)}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-muted-foreground">Advances</p>
+              <p className="mt-0.5 text-sm sm:text-base font-extrabold text-foreground">
+                {formatCompactINR(summaryTotals.advances)}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-muted-foreground">Pending</p>
+              <p className="mt-0.5 text-sm sm:text-base font-extrabold text-foreground">
+                {formatCompactINR(summaryTotals.pending)}
+              </p>
+            </div>
+          </div>
+
+          {/* List Meta */}
+          <div className="flex items-center justify-between px-1 text-[11px] text-muted-foreground">
+            <span>
+              Showing {filteredRows.length} of {baseFilteredRows.length} staff
+            </span>
+            <span>Sorted by name</span>
+          </div>
+
+          {/* Staff Cards */}
+          {loading ? (
+            <Card className="p-8 text-center text-xs text-muted-foreground rounded-2xl border-white/70 bg-white/85">
+              Loading payroll...
+            </Card>
+          ) : filteredRows.length === 0 ? (
+            <Card className="p-8 text-center text-xs text-muted-foreground rounded-2xl border-white/70 bg-white/85">
+              No staff members match the current filters.
+            </Card>
+          ) : (
+            <div className="space-y-2.5">
+              {filteredRows.map((row) => {
+                const displayAmount = row.isPaid ? row.netSalary : row.pending;
+                return (
+                  <button
+                    key={row.employee.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedEmployeeId(row.employee.id);
+                      setView('payslip');
+                    }}
+                    className="flex w-full items-center justify-between gap-3 rounded-2xl bg-white/85 dark:bg-card/85 backdrop-blur-md border border-white/70 dark:border-white/10 p-3.5 text-left shadow-[0_2px_10px_rgba(15,23,42,0.05)] hover:bg-white dark:hover:bg-card transition"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <StaffAvatar
+                        name={row.employee.fullName}
+                        photoUrl={row.employee.profilePhotoUrl}
+                        sizeClass="h-10 w-10 text-sm"
+                        fallbackClass="bg-[#3832B8]/10 text-[#3832B8] dark:bg-indigo-500/20 dark:text-indigo-200"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-foreground">
+                          {row.employee.fullName}
+                        </p>
+                        <p className="truncate text-[11px] text-muted-foreground">
+                          {row.employee.designation} · {formatCompactINR(row.baseSalary)} · Adv{' '}
+                          {formatCompactINR(row.advanceTotal)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0 text-right">
+                      <p className="text-sm font-extrabold text-foreground">
+                        {formatCompactINR(displayAmount)}
+                      </p>
+                      <span
+                        className={`mt-0.5 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                          row.isPaid
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                        }`}
+                      >
+                        {row.isPaid ? 'Paid' : 'Unpaid'}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           )}
-
-          {/* Employee's Attendance & Payment Sheet */}
-          <Card className="p-4 space-y-3.5">
-            <div>
-              <h3 className="text-base font-bold">
-                {selectedEmployee ? `${selectedEmployee.fullName}'s` : 'Employee'} Attendance &amp; Payment Sheet
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                Click any calendar date to view details, update attendance, or record Salary Advance.
-              </p>
-            </div>
-
-            {/* Legend */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-muted-foreground">
-              <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#299B55]" /> Present
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Half Day
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-full bg-sky-500" /> Leave (Full Day)
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-full bg-rose-500" /> Absent
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-sm bg-indigo-600" /> Advance Paid
-              </span>
-            </div>
-
-            {/* Calendar Grid */}
-            {loading ? (
-              <div className="py-10 text-center text-xs text-muted-foreground">
-                Loading calendar...
-              </div>
-            ) : (
-              <div className="grid grid-cols-7 gap-1.5 text-center">
-                {['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'].map((d) => (
-                  <div key={d} className="py-1 text-[10px] font-semibold text-muted-foreground">
-                    {d}
-                  </div>
-                ))}
-                {Array.from({ length: firstWeekday }).map((_, i) => (
-                  <div key={`pad-${i}`} />
-                ))}
-                {calendar.map((day) => {
-                  const dayNum = Number(day.date.split('-')[2]);
-                  const hasAdv = advanceDateSet.has(day.date);
-
-                  let cardCls = 'border-border/70 bg-background hover:bg-muted';
-                  let dotCls = '';
-
-                  if (day.status === 'PRESENT') {
-                    cardCls =
-                      'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200';
-                    dotCls = 'bg-[#299B55]';
-                  } else if (day.status === 'HALF_DAY') {
-                    cardCls =
-                      'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200';
-                    dotCls = 'bg-amber-500';
-                  } else if (day.status === 'LEAVE' || day.status === 'HOLIDAY') {
-                    cardCls =
-                      'border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200';
-                    dotCls = 'bg-sky-500';
-                  } else if (day.status === 'ABSENT') {
-                    cardCls =
-                      'border-[#263B70]/50 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200';
-                    dotCls = 'bg-rose-500';
-                  }
-
-                  return (
-                    <button
-                      key={day.date}
-                      type="button"
-                      onClick={() => setSelectedDay(day)}
-                      className={`flex min-h-12 flex-col items-center justify-center rounded-xl border py-1 text-xs font-semibold transition ${cardCls}`}
-                    >
-                      <span>{dayNum}</span>
-                      {hasAdv ? (
-                        <span className="mt-0.5 rounded bg-indigo-100 px-1 text-[9px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                          ADV
-                        </span>
-                      ) : (
-                        dotCls && <span className={`mt-1 h-1.5 w-1.5 rounded-full ${dotCls}`} />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </Card>
-
-          {/* Export Attendance Summary */}
-          <Card className="p-4 space-y-3">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-              EXPORT ATTENDANCE SUMMARY
-            </p>
-            <div className="inline-flex rounded-xl bg-muted p-1">
-              <button
-                type="button"
-                onClick={() => setExportScope('selected')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                  exportScope === 'selected' ? 'bg-card shadow-sm' : 'text-muted-foreground'
-                }`}
-              >
-                {selectedEmployee?.fullName || 'Selected'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setExportScope('all')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                  exportScope === 'all' ? 'bg-card shadow-sm' : 'text-muted-foreground'
-                }`}
-              >
-                All Employees
-              </button>
-            </div>
-            <div className="grid grid-cols-3 adaptive-grid-3 gap-2">
-              <Button size="sm" onClick={() => handleExport('pdf')} className="rounded-xl">
-                <FileText className="h-3.5 w-3.5" /> PDF
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => handleExport('excel')}
-                className="rounded-xl"
-              >
-                <FileSpreadsheet className="h-3.5 w-3.5 text-[#299B55]" /> Excel
-              </Button>
-              <Button
-                size="sm"
-                variant="accent"
-                onClick={() => handleExport('csv')}
-                className="rounded-xl"
-              >
-                <Download className="h-3.5 w-3.5" /> CSV
-              </Button>
-            </div>
-          </Card>
         </div>
       )}
 
       {/* ================================================================== */}
-      {/* TAB 2: Payment & Advance Records (Image 3)                         */}
+      {/* VIEW 2: Payslip Detail + Embedded Attendance Sheet (Image 4 & 2)   */}
       {/* ================================================================== */}
-      {tab === 'records' && (
-        <div className="space-y-4">
-          <Card className="p-4 space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-muted-foreground">Employee:</span>
-              <select
-                value={recordEmployeeFilter}
-                onChange={(e) => setRecordEmployeeFilter(e.target.value)}
-                className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-medium"
-              >
-                <option value="">All Employees</option>
-                {employees.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.fullName}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="flex items-center gap-1 text-xs text-muted-foreground mr-1">
-                <Filter className="h-3.5 w-3.5" /> Filter Type:
-              </span>
-              {(
-                [
-                  { id: 'ALL', label: 'All' },
-                  { id: 'ADVANCE', label: 'Salary Advance' },
-                  { id: 'BATA', label: 'Daily Bata' },
-                  { id: 'SALARY', label: 'Final Settlement' },
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setRecordTypeFilter(f.id)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                    recordTypeFilter === f.id
-                      ? 'bg-[#263B70] text-white'
-                      : 'bg-muted text-muted-foreground hover:bg-muted/80'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-
-            <p className="text-xs text-muted-foreground">
-              Showing {unifiedRecords.length} transaction records
-            </p>
-          </Card>
-
-          <div className="space-y-3">
-            {unifiedRecords.length === 0 ? (
-              <Card className="p-8 text-center text-sm text-muted-foreground">
-                No payment or advance records found for {MONTH_NAMES[month - 1]} {year}.
-              </Card>
-            ) : (
-              unifiedRecords.map((rec) => (
-                <Card key={`${rec.kind}-${rec.id}`} className="p-4 space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#263B70] text-sm font-bold text-white">
-                        {rec.employeeName.charAt(0).toUpperCase()}
-                      </div>
-                      <div>
-                        <p className="font-semibold text-sm">{rec.employeeName}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {new Date(rec.date).toLocaleDateString('en-IN', {
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric',
-                          })}{' '}
-                          •{' '}
-                          {new Date(rec.date).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </p>
-                        {rec.description && (
-                          <p className="mt-0.5 text-[11px] text-muted-foreground">
-                            {rec.description}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <span className="text-base font-bold">{formatINR(rec.amount)}</span>
-                      {rec.kind !== 'SALARY' && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteRecord(rec.kind, rec.id)}
-                          className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                          title="Delete record"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge variant={rec.kind === 'ADVANCE' ? 'default' : rec.kind === 'BATA' ? 'warning' : 'success'}>
-                        {rec.kind === 'ADVANCE'
-                          ? 'SALARY ADVANCE'
-                          : rec.kind === 'BATA'
-                          ? 'DAILY BATA'
-                          : 'FINAL SETTLEMENT'}
-                      </Badge>
-                      <Badge variant="neutral">{rec.paymentMode}</Badge>
-                    </div>
-
-                    {rec.receiptId && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleDownloadReceipt(rec.receiptId!)}
-                        className="rounded-xl"
-                      >
-                        <Download className="h-3.5 w-3.5 text-[#263B70] dark:text-blue-300" />
-                        Payslip
-                      </Button>
-                    )}
-                  </div>
-                </Card>
-              ))
-            )}
-          </div>
-        </div>
+      {view === 'payslip' && (
+        <PayrollPayslipView
+          month={month}
+          year={year}
+          employees={employees}
+          selectedEmployee={selectedEmployee}
+          onSelectEmployee={(id) => setSelectedEmployeeId(id)}
+          payroll={selectedEmployee ? payrollByEmpId.get(selectedEmployee.id) : undefined}
+          advances={selectedEmployee ? advancesByEmpId.get(selectedEmployee.id) || [] : []}
+          transactions={
+            selectedEmployee ? transactionsByEmpId.get(selectedEmployee.id) || [] : []
+          }
+          calendar={calendar}
+          loading={calendarLoading}
+          downloadingPdf={downloadingPdf}
+          exportScope={exportScope}
+          onChangeExportScope={setExportScope}
+          onBack={() => setView('list')}
+          onDownloadPayslip={handleDownloadPayslip}
+          onOpenAddAdvance={() => setView('add-advance')}
+          onOpenMarkPaid={() => setView('mark-paid')}
+          onDeleteAdvance={handleDeleteAdvance}
+          onSelectDay={(day) => setSelectedDay(day)}
+          onExport={handleExport}
+        />
       )}
 
       {/* ================================================================== */}
-      {/* TAB 3: Monthly Salary Dashboard (Image 4 bottom + Settle status)   */}
+      {/* VIEW 3: Add Advance (Image 5)                                      */}
       {/* ================================================================== */}
-      {tab === 'dashboard' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-muted-foreground">
-              {MONTH_NAMES[month - 1]} {year} • {payrolls.length} processed payrolls
-            </p>
-            <Button
-              size="sm"
-              onClick={handleProcessPayroll}
-              disabled={processingPayroll}
-              className="rounded-xl"
-            >
-              <Play className="h-3.5 w-3.5" />
-              {processingPayroll ? 'Processing...' : 'Process Monthly Payroll'}
-            </Button>
-          </div>
-
-          <div className="space-y-3">
-            {employees.map((emp) => {
-              const p = payrolls.find((item) => item.employeeId === emp.id);
-              const empAdv = advances
-                .filter((a) => a.employeeId === emp.id)
-                .reduce((s, a) => s + Number(a.amount || 0), 0);
-
-              const monthlySalary = p
-                ? Number(p.baseSalary)
-                : Number(emp.salaryStructure?.baseSalary || 0);
-              const advDeducted = p ? Number(p.totalAdvances) : empAdv;
-              const balancePayable = p
-                ? Number(p.remainingAmount)
-                : Math.max(0, monthlySalary - advDeducted);
-
-              const isSettled = p ? p.status === 'PAID' || balancePayable <= 0 : false;
-              const isPartial = p ? p.status === 'PARTIALLY_PAID' && balancePayable > 0 : false;
-
-              return (
-                <Card key={emp.id} className="p-4 space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#263B70] text-sm font-bold text-white">
-                        {emp.fullName.charAt(0).toUpperCase()}
-                      </div>
-                      <div>
-                        <p className="font-semibold text-sm">{emp.fullName}</p>
-                        <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                          {emp.employeeCode} • {emp.designation}
-                        </p>
-                      </div>
-                    </div>
-
-                    <Badge
-                      variant={isSettled ? 'success' : isPartial ? 'warning' : 'neutral'}
-                    >
-                      {isSettled ? 'SETTLED' : isPartial ? 'PARTIAL' : 'PENDING'}
-                    </Badge>
-                  </div>
-
-                  <div className="grid grid-cols-3 adaptive-grid-3 gap-2">
-                    <div className="rounded-xl bg-muted/50 p-2.5">
-                      <p className="text-[10px] font-semibold uppercase text-muted-foreground">
-                        Monthly Salary
-                      </p>
-                      <p className="mt-1 text-sm font-bold">{formatINR(monthlySalary)}</p>
-                    </div>
-
-                    <div className="rounded-xl bg-muted/50 p-2.5">
-                      <p className="text-[10px] font-semibold uppercase text-muted-foreground">
-                        Advance Deducted
-                      </p>
-                      <p className="mt-1 text-sm font-bold text-rose-600">
-                        -{formatINR(advDeducted)}
-                      </p>
-                    </div>
-
-                    <div className="rounded-xl border border-[#299B55]/30 bg-[#299B55]/10 p-2.5">
-                      <p className="text-[10px] font-semibold uppercase text-[#003919] dark:text-emerald-300">
-                        Balance Payable
-                      </p>
-                      <p className="mt-1 text-sm font-bold text-[#003919] dark:text-emerald-100">
-                        {formatINR(balancePayable)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setSummaryEmployeeId(emp.id);
-                        setSummaryOpen(true);
-                      }}
-                      className="rounded-xl"
-                    >
-                      View Summary
-                    </Button>
-                    {p && balancePayable > 0 && (
-                      <Button
-                        size="sm"
-                        variant="accent"
-                        onClick={() => {
-                          setPayModalPayroll(p);
-                          setPayAmount(String(balancePayable));
-                          setPayDesc('');
-                        }}
-                        className="rounded-xl"
-                      >
-                        Settle / Pay
-                      </Button>
-                    )}
-                    {p && (
-                      <Button
-                        size="sm"
-                        onClick={() => handleDownloadPayslip(p.id, emp.employeeCode)}
-                        className="rounded-xl"
-                      >
-                        <Download className="h-3.5 w-3.5" /> Payslip
-                      </Button>
-                    )}
-                  </div>
-                </Card>
-              );
-            })}
-          </div>
-        </div>
+      {view === 'add-advance' && (
+        <AddAdvanceView
+          month={month}
+          year={year}
+          employees={employees}
+          selectedEmployeeId={selectedEmployee?.id || ''}
+          onSelectEmployee={(id) => setSelectedEmployeeId(id)}
+          currentAdvancesForEmployee={(empId) =>
+            (advancesByEmpId.get(empId) || []).reduce((s, a) => s + Number(a.amount || 0), 0)
+          }
+          payrollForEmployee={(empId) => payrollByEmpId.get(empId)}
+          onCancel={() => setView('payslip')}
+          onSaved={async () => {
+            await refreshAll();
+            setView('payslip');
+          }}
+        />
       )}
 
-      {/* Modals */}
-      <AttendanceCalendarModal
-        open={calendarModalOpen}
-        onClose={() => setCalendarModalOpen(false)}
+      {/* ================================================================== */}
+      {/* VIEW 4: Mark Salary Paid (Image 6)                                 */}
+      {/* ================================================================== */}
+      {view === 'mark-paid' && (
+        <MarkSalaryPaidView
+          month={month}
+          year={year}
+          employee={selectedEmployee}
+          payroll={selectedEmployee ? payrollByEmpId.get(selectedEmployee.id) : undefined}
+          totalAdvances={
+            selectedEmployee
+              ? (advancesByEmpId.get(selectedEmployee.id) || []).reduce(
+                  (s, a) => s + Number(a.amount || 0),
+                  0,
+                )
+              : 0
+          }
+          onCancel={() => setView('payslip')}
+          onConfirmed={async () => {
+            await refreshAll();
+            setView('payslip');
+          }}
+        />
+      )}
+
+      {/* Month / Year Calendar Picker Modal */}
+      <GlassMonthPicker
+        open={monthPickerOpen}
         month={month}
         year={year}
-        onChangeMonthYear={(m, y) => {
+        onChange={(m, y) => {
           setMonth(m);
           setYear(y);
         }}
-        calendar={calendar}
-        advanceDates={advanceDateSet}
-        onSelectDate={(day) => setSelectedDay(day)}
+        onClose={() => setMonthPickerOpen(false)}
       />
 
-      <AddAdvanceModal
-        open={addAdvanceOpen}
-        onClose={() => setAddAdvanceOpen(false)}
-        employees={employees}
-        defaultEmployeeId={selectedEmployeeId}
-        onSaved={() => loadMonthData(selectedEmployeeId, month, year)}
-      />
-
-      <SalarySummaryModal
-        open={summaryOpen}
-        onClose={() => setSummaryOpen(false)}
-        employee={summaryEmployee}
-        month={month}
-        year={year}
-        payroll={summaryPayroll}
-        advancesTotal={summaryAdvanceTotal}
-        bataTotal={summaryBataTotal}
-        onPayrollChanged={() => loadMonthData(selectedEmployeeId, month, year)}
-      />
-
+      {/* Day Update Modal (from Attendance & Payment Sheet) */}
       <DayUpdateModal
         open={!!selectedDay}
         onClose={() => setSelectedDay(null)}
         day={selectedDay}
         employee={selectedEmployee}
-        onSaved={() => loadMonthData(selectedEmployeeId, month, year)}
+        onSaved={refreshAll}
       />
 
-      {/* Pay / Settle Modal */}
-      <Modal
-        open={!!payModalPayroll}
-        onClose={() => setPayModalPayroll(null)}
-        title={`Settle Salary — ${payModalPayroll?.employee.fullName || ''}`}
-      >
-        <form onSubmit={handleSettlePayment} className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium">Amount (₹)</label>
-            <input
-              type="number"
-              required
-              min="1"
-              step="any"
-              value={payAmount}
-              onChange={(e) => setPayAmount(e.target.value)}
-              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
-            />
+      {/* In-App Delete Advance Confirmation Modal */}
+      {deleteAdvanceId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4"
+          onClick={() => !deletingAdvance && setDeleteAdvanceId(null)}
+        >
+          <div
+            className="w-full max-w-[320px] rounded-[24px] border border-white/60 dark:border-white/15 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-foreground">Delete advance?</h3>
+              <p className="text-xs text-muted-foreground">
+                This will remove the advance record and update the pending salary balance.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingAdvance}
+                onClick={() => setDeleteAdvanceId(null)}
+                className="rounded-full px-4 py-2 text-xs font-semibold text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingAdvance}
+                onClick={confirmDeleteAdvance}
+                className="rounded-full bg-rose-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-rose-700 disabled:opacity-50 transition"
+              >
+                {deletingAdvance ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium">Payment Method</label>
-            <select
-              value={payMode}
-              onChange={(e) => setPayMode(e.target.value as any)}
-              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
-            >
-              <option value="BANK_TRANSFER">Bank Transfer</option>
-              <option value="UPI">UPI</option>
-              <option value="CASH">Cash</option>
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium">Remarks</label>
-            <input
-              type="text"
-              placeholder="e.g. Monthly salary settlement"
-              value={payDesc}
-              onChange={(e) => setPayDesc(e.target.value)}
-              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setPayModalPayroll(null)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="accent" disabled={paying}>
-              {paying ? 'Recording...' : 'Confirm Payment'}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        </div>
+      )}
     </div>
   );
 };

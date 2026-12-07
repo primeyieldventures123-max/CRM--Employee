@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-rea
 import { api } from '../../lib/api';
 import { Modal, Button } from '../../components/ui/Primitives';
 import { GlassDatePicker } from '../../components/ui/GlassDatePicker';
+import { StaffAvatar } from '../../components/ui/Primitives';
 import { useToast } from '../../context/ToastContext';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -1195,9 +1196,11 @@ export const AdminLeavesPage: React.FC = () => {
                   {/* Top Row: Avatar + Name/Dept/Type + Date Pill */}
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E0E7FF] text-sm font-bold text-[#3730A3] dark:bg-indigo-900/60 dark:text-indigo-200">
-                        {r.employee?.fullName?.trim()?.charAt(0)?.toUpperCase() || 'S'}
-                      </div>
+                      <StaffAvatar
+                        name={r.employee?.fullName}
+                        photoUrl={r.employee?.profilePhotoUrl}
+                        sizeClass="h-10 w-10 text-sm"
+                      />
                       <div className="min-w-0">
                         <p className="truncate text-sm font-bold text-foreground">
                           {r.employee?.fullName}
@@ -1261,9 +1264,11 @@ export const AdminLeavesPage: React.FC = () => {
                 className="flex items-center justify-between gap-2.5 rounded-2xl bg-white/50 px-3 py-2.5 dark:bg-slate-800/40"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E0E7FF] text-xs font-bold text-[#3730A3] dark:bg-indigo-900/60 dark:text-indigo-200">
-                    {r.employee?.fullName?.trim()?.charAt(0)?.toUpperCase() || 'S'}
-                  </div>
+                  <StaffAvatar
+                    name={r.employee?.fullName}
+                    photoUrl={r.employee?.profilePhotoUrl}
+                    sizeClass="h-9 w-9 text-xs"
+                  />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-foreground">
                       {r.employee?.fullName}
@@ -1346,9 +1351,12 @@ export const AdminLeavesPage: React.FC = () => {
                       className="h-4 w-4 shrink-0 rounded accent-[#3832B8] cursor-pointer"
                     />
                   )}
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FADADD] text-xs font-bold text-rose-900">
-                    {emp.fullName?.trim()?.charAt(0)?.toUpperCase() || 'S'}
-                  </div>
+                  <StaffAvatar
+                    name={emp.fullName}
+                    photoUrl={emp.profilePhotoUrl}
+                    sizeClass="h-9 w-9 text-xs"
+                    fallbackClass="bg-[#FADADD] text-rose-900"
+                  />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-foreground">
                       {emp.fullName}

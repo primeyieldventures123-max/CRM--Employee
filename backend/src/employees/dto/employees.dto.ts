@@ -13,8 +13,9 @@ import {
 import { EmploymentStatus } from '@prisma/client';
 
 export class CreateEmployeeDto {
+  @IsOptional()
   @IsEmail()
-  email!: string;
+  email?: string;
 
   @IsString()
   @IsNotEmpty()
@@ -26,7 +27,15 @@ export class CreateEmployeeDto {
 
   @IsOptional()
   @IsString()
+  alternatePhone?: string;
+
+  @IsOptional()
+  @IsString()
   address?: string;
+
+  @IsOptional()
+  @IsString()
+  gender?: string;
 
   @IsOptional()
   @IsString()
@@ -43,6 +52,30 @@ export class CreateEmployeeDto {
   @IsOptional()
   @IsString()
   govIdPhotoUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  profilePhotoUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  bankPassbookUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  paymentMethod?: string;
+
+  @IsOptional()
+  @IsString()
+  bankAccountNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  bankIfsc?: string;
+
+  @IsOptional()
+  @IsString()
+  upiId?: string;
 
   @IsOptional()
   @IsDateString()
@@ -104,7 +137,23 @@ export class UpdateEmployeeDto {
 
   @IsOptional()
   @IsString()
+  alternatePhone?: string;
+
+  @IsOptional()
+  @IsString()
   address?: string;
+
+  @IsOptional()
+  @IsDateString()
+  dateOfBirth?: string;
+
+  @IsOptional()
+  @IsDateString()
+  joiningDate?: string;
+
+  @IsOptional()
+  @IsString()
+  gender?: string;
 
   @IsOptional()
   @IsString()
@@ -121,6 +170,34 @@ export class UpdateEmployeeDto {
   @IsOptional()
   @IsString()
   govIdPhotoUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  profilePhotoUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  bankPassbookUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  paymentMethod?: string;
+
+  @IsOptional()
+  @IsString()
+  bankAccountNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  bankIfsc?: string;
+
+  @IsOptional()
+  @IsString()
+  upiId?: string;
+
+  @IsOptional()
+  @IsString()
+  branchId?: string;
 
   @IsOptional()
   @IsString()
@@ -168,7 +245,23 @@ export class UpdateSelfProfileDto {
 
   @IsOptional()
   @IsString()
+  alternatePhone?: string;
+
+  @IsOptional()
+  @IsString()
   address?: string;
+
+  @IsOptional()
+  @IsDateString()
+  dateOfBirth?: string;
+
+  @IsOptional()
+  @IsDateString()
+  joiningDate?: string;
+
+  @IsOptional()
+  @IsString()
+  gender?: string;
 
   @IsOptional()
   @IsString()
@@ -188,13 +281,37 @@ export class UpdateSelfProfileDto {
 
   @IsOptional()
   @IsString()
+  profilePhotoUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  bankPassbookUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  paymentMethod?: string;
+
+  @IsOptional()
+  @IsString()
+  bankAccountNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  bankIfsc?: string;
+
+  @IsOptional()
+  @IsString()
+  upiId?: string;
+
+  @IsOptional()
+  @IsString()
+  branchId?: string;
+
+  @IsOptional()
+  @IsString()
   emergencyContactName?: string;
 
   @IsOptional()
   @IsString()
   emergencyContactPhone?: string;
-
-  @IsOptional()
-  @IsString()
-  profilePhotoUrl?: string;
 }

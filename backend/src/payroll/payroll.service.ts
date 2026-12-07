@@ -46,10 +46,50 @@ export class PayrollService {
         });
       }
 
-      return tx.salaryStructure.findUnique({
+      const updated = await tx.salaryStructure.findUnique({
         where: { id: structure.id },
         include: { components: true },
       });
+
+      const now = new Date();
+      const month = now.getMonth() + 1;
+      const year = now.getFullYear();
+      const existingPayroll = await tx.payroll.findUnique({
+        where: { employeeId_month_year: { employeeId, month, year } },
+      });
+
+      if (existingPayroll) {
+        const earnings = (updated?.components || [])
+          .filter((c) => c.type === ComponentType.EARNING)
+          .reduce((s, c) => s + Number(c.amount), 0);
+        const deductions = (updated?.components || [])
+          .filter((c) => c.type === ComponentType.DEDUCTION)
+          .reduce((s, c) => s + Number(c.amount), 0);
+        const overtimePay = Number(existingPayroll.overtimePay || 0);
+        const totalDailyBata = Number(existingPayroll.totalDailyBata || 0);
+        const netSalary = baseSalary + earnings + overtimePay + totalDailyBata - deductions;
+        const remainingAmount = Math.max(
+          0,
+          netSalary - Number(existingPayroll.totalAdvances) - Number(existingPayroll.totalPaid),
+        );
+        let status: PayrollStatus = PayrollStatus.PROCESSED;
+        if (remainingAmount === 0 && netSalary > 0) status = PayrollStatus.PAID;
+        else if (Number(existingPayroll.totalPaid) > 0) status = PayrollStatus.PARTIALLY_PAID;
+
+        await tx.payroll.update({
+          where: { id: existingPayroll.id },
+          data: {
+            baseSalary,
+            totalEarnings: earnings,
+            totalDeductions: deductions,
+            netSalary,
+            remainingAmount,
+            status,
+          },
+        });
+      }
+
+      return updated;
     });
   }
 
@@ -262,8 +302,9 @@ export class PayrollService {
     }
 
     const payDate = data.paymentDate ? new Date(data.paymentDate) : new Date();
-    const month = payDate.getMonth() + 1;
-    const year = payDate.getFullYear();
+    const dateParts = data.paymentDate?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const year = dateParts ? Number(dateParts[1]) : payDate.getFullYear();
+    const month = dateParts ? Number(dateParts[2]) : payDate.getMonth() + 1;
     const transactionId = `ADV-${year}${String(month).padStart(2, '0')}-${Date.now().toString().slice(-6)}`;
     const receiptNumber = `RCPT-${year}-${Date.now().toString().slice(-6)}`;
 
@@ -328,21 +369,40 @@ export class PayrollService {
     adminId: string,
     adminName: string,
     data: {
-      payrollId: string;
+      payrollId?: string;
+      employeeId?: string;
+      month?: number;
+      year?: number;
       amount: number;
       paymentMode: PaymentMode;
+      paymentDate?: string;
       description?: string;
     },
   ) {
-    const payroll = await this.prisma.payroll.findUnique({
-      where: { id: data.payrollId },
-    });
+    let payroll = data.payrollId
+      ? await this.prisma.payroll.findUnique({ where: { id: data.payrollId } })
+      : null;
+
+    if (!payroll && data.employeeId && data.month && data.year) {
+      await this.processMonthlyPayroll(data.month, data.year, data.employeeId);
+      payroll = await this.prisma.payroll.findUnique({
+        where: {
+          employeeId_month_year: {
+            employeeId: data.employeeId,
+            month: data.month,
+            year: data.year,
+          },
+        },
+      });
+    }
+
     if (!payroll) throw new NotFoundException('Payroll record not found');
     if (data.amount <= 0) throw new BadRequestException('Amount must be positive');
     if (data.amount > Number(payroll.remainingAmount)) {
       throw new BadRequestException('Payment amount exceeds remaining payable balance');
     }
 
+    const payDate = data.paymentDate ? new Date(data.paymentDate) : new Date();
     const transactionId = `SAL-${payroll.year}${String(payroll.month).padStart(2, '0')}-${Date.now().toString().slice(-6)}`;
     const receiptNumber = `RCPT-${payroll.year}-${Date.now().toString().slice(-6)}`;
 
@@ -355,6 +415,7 @@ export class PayrollService {
           type: TransactionType.SALARY,
           amount: data.amount,
           paymentMode: data.paymentMode,
+          paymentDate: payDate,
           description: data.description || `Salary payment for ${payroll.month}/${payroll.year}`,
           recordedByAdminId: adminId,
         },
@@ -367,7 +428,7 @@ export class PayrollService {
           paymentTransactionId: txRecord.id,
           amount: data.amount,
           paymentMode: data.paymentMode,
-          paymentDate: new Date(),
+          paymentDate: payDate,
           transactionId,
           authorizedBy: adminName,
         },
@@ -432,7 +493,44 @@ export class PayrollService {
   async deleteAdvance(id: string) {
     const existing = await this.prisma.advancePayment.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Advance payment not found');
-    await this.prisma.advancePayment.delete({ where: { id } });
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.advancePayment.delete({ where: { id } });
+
+      const payroll = await tx.payroll.findUnique({
+        where: {
+          employeeId_month_year: {
+            employeeId: existing.employeeId,
+            month: existing.month,
+            year: existing.year,
+          },
+        },
+      });
+
+      if (payroll) {
+        const remainingAdvances = await tx.advancePayment.findMany({
+          where: {
+            employeeId: existing.employeeId,
+            month: existing.month,
+            year: existing.year,
+          },
+        });
+        const totalAdvances = remainingAdvances.reduce((s, a) => s + Number(a.amount), 0);
+        const remainingAmount = Math.max(
+          0,
+          Number(payroll.netSalary) - totalAdvances - Number(payroll.totalPaid),
+        );
+        let status: PayrollStatus = PayrollStatus.PROCESSED;
+        if (remainingAmount === 0 && Number(payroll.netSalary) > 0) status = PayrollStatus.PAID;
+        else if (Number(payroll.totalPaid) > 0) status = PayrollStatus.PARTIALLY_PAID;
+
+        await tx.payroll.update({
+          where: { id: payroll.id },
+          data: { totalAdvances, remainingAmount, status },
+        });
+      }
+    });
+
     return { message: 'Advance payment deleted successfully' };
   }
 
@@ -459,7 +557,7 @@ export class PayrollService {
     return this.prisma.paymentReceipt.findMany({
       where: employeeId ? { employeeId } : {},
       include: {
-        employee: { select: { id: true, employeeCode: true, fullName: true } },
+        employee: { select: { id: true, employeeCode: true, fullName: true, profilePhotoUrl: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -471,6 +569,7 @@ export class PayrollService {
       include: {
         employee: {
           include: {
+            branch: true,
             department: true,
             salaryStructure: { include: { components: true } },
           },
@@ -484,6 +583,10 @@ export class PayrollService {
       'January', 'February', 'March', 'April', 'May', 'June',
       'July', 'August', 'September', 'October', 'November', 'December',
     ];
+    const monthName = monthNames[payroll.month - 1] || String(payroll.month);
+    const shortMonth = monthName.slice(0, 3);
+    const lastDay = new Date(payroll.year, payroll.month, 0).getDate();
+    const payPeriod = `1 – ${lastDay} ${shortMonth} ${payroll.year}`;
 
     const components = payroll.employee.salaryStructure?.components || [];
     const earnings = components
@@ -494,9 +597,13 @@ export class PayrollService {
       .map((c) => ({ name: c.name, amount: Number(c.amount) }));
 
     return this.pdfService.generateSalarySlipPdf({
-      slipNumber: payroll.salarySlip?.slipNumber || `SLIP-${payroll.year}-${payroll.month}`,
-      monthName: monthNames[payroll.month - 1] || String(payroll.month),
+      slipNumber:
+        payroll.salarySlip?.slipNumber ||
+        `SLIP-${payroll.year}${String(payroll.month).padStart(2, '0')}-${payroll.employee.employeeCode}`,
+      monthName,
       year: payroll.year,
+      payPeriod,
+      companyAddress: payroll.employee.branch?.address || process.env.COMPANY_ADDRESS,
       employeeName: payroll.employee.fullName,
       employeeCode: payroll.employee.employeeCode,
       department: payroll.employee.department.name,
@@ -504,6 +611,8 @@ export class PayrollService {
       baseSalary: Number(payroll.baseSalary),
       earnings,
       deductions,
+      overtimePay: Number(payroll.overtimePay || 0),
+      totalDailyBata: Number(payroll.totalDailyBata || 0),
       totalEarnings: Number(payroll.totalEarnings),
       totalDeductions: Number(payroll.totalDeductions),
       netSalary: Number(payroll.netSalary),

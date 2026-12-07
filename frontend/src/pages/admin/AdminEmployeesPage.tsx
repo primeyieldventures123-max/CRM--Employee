@@ -1,546 +1,366 @@
-import React, { useEffect, useState } from 'react';
-import { Plus, Search, UserX, Pencil } from 'lucide-react';
-import { api, formatINR } from '../../lib/api';
-import { Badge, Button, Card, Modal, Pagination } from '../../components/ui/Primitives';
-import { AttendanceCalendar, CalendarDay } from '../../components/AttendanceCalendar';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronRight, Search } from 'lucide-react';
+import { api } from '../../lib/api';
+import {
+  StaffProfileData,
+  StaffProfileView,
+  calcServiceDuration,
+} from './staff/StaffProfileView';
+import { StaffFormView } from './staff/StaffFormView';
+
+type StaffView = 'list' | 'profile' | 'form';
+
+const frostedCls =
+  'bg-white/90 dark:bg-card/90 border border-white/70 dark:border-white/10 backdrop-blur-md shadow-[0_2px_10px_rgba(15,23,42,0.05)]';
 
 export const AdminEmployeesPage: React.FC = () => {
-  const [employees, setEmployees] = useState<any[]>([]);
-  const [departments, setDepartments] = useState<any[]>([]);
-  const [branches, setBranches] = useState<any[]>([]);
-  const [search, setSearch] = useState('');
-  const [deptFilter, setDeptFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [page, setPage] = useState(1);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editEmp, setEditEmp] = useState<any>(null);
-  const [calendarEmp, setCalendarEmp] = useState<any>(null);
-  const [calendarDays, setCalendarDays] = useState<CalendarDay[]>([]);
-  const [calMonth, setCalMonth] = useState(new Date().getMonth() + 1);
-  const [calYear, setCalYear] = useState(new Date().getFullYear());
-  const [form, setForm] = useState({
-    fullName: '',
-    email: '',
-    phone: '',
-    emergencyContactPhone: '',
-    address: '',
-    dateOfBirth: '',
-    bloodGroup: '',
-    maritalStatus: 'Single',
-    govIdNumber: '',
-    govIdPhotoUrl: '',
-    designation: '',
-    joiningDate: new Date().toISOString().slice(0, 10),
-    branchId: '',
-    departmentId: '',
-    baseSalary: '20000',
-  });
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const load = async () => {
-    const [empRes, deptRes, branchRes] = await Promise.all([
-      api.get('/employees', {
-        params: {
-          ...(search ? { search } : {}),
-          ...(deptFilter ? { departmentId: deptFilter } : {}),
-          ...(statusFilter ? { status: statusFilter } : {}),
-        },
-      }),
-      api.get('/settings/departments'),
-      api.get('/settings/branches'),
-    ]);
-    setEmployees(empRes.data);
-    setDepartments(deptRes.data);
-    setBranches(branchRes.data);
-    if (branchRes.data[0] && !form.branchId) {
-      setForm((f) => ({
-        ...f,
-        branchId: branchRes.data[0].id,
-        departmentId: deptRes.data[0]?.id || '',
-      }));
+  const [view, setView] = useState<StaffView>('list');
+  const [formMode, setFormMode] = useState<'create' | 'edit'>('create');
+
+  const [employees, setEmployees] = useState<StaffProfileData[]>([]);
+  const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
+  const [departments, setDepartments] = useState<
+    { id: string; name: string; branchId?: string }[]
+  >([]);
+  const [shifts, setShifts] = useState<
+    { id: string; name: string; startTime: string; endTime: string; branchId?: string }[]
+  >([]);
+
+  // List filters
+  const [branchFilter, setBranchFilter] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [loadingList, setLoadingList] = useState(true);
+
+  // Selected employee & live profile data
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('');
+  const [loadingProfileLive, setLoadingProfileLive] = useState(false);
+  const [attendanceCalendar, setAttendanceCalendar] = useState<any[]>([]);
+  const [leaveBalances, setLeaveBalances] = useState<any[]>([]);
+  const [pendingLeaveCount, setPendingLeaveCount] = useState(0);
+  const [payroll, setPayroll] = useState<any | null>(null);
+  const [advancesTotal, setAdvancesTotal] = useState(0);
+
+  const loadMasterData = useCallback(async () => {
+    setLoadingList(true);
+    try {
+      const [empRes, branchRes, deptRes, shiftRes] = await Promise.all([
+        api.get('/employees'),
+        api.get('/settings/branches'),
+        api.get('/settings/departments'),
+        api.get('/settings/shifts'),
+      ]);
+      setEmployees(empRes.data || []);
+      setBranches(branchRes.data || []);
+      setDepartments(deptRes.data || []);
+      setShifts(shiftRes.data || []);
+    } finally {
+      setLoadingList(false);
     }
-  };
+  }, []);
+
+  const loadEmployeeLiveStats = useCallback(async (empId: string) => {
+    if (!empId) return;
+    setLoadingProfileLive(true);
+    const now = new Date();
+    const month = now.getMonth() + 1;
+    const year = now.getFullYear();
+
+    try {
+      const [calRes, balRes, leaveRes, payRes, advRes] = await Promise.all([
+        api.get(`/attendance/employee/${empId}/calendar`, { params: { month, year } }),
+        api.get(`/leaves/balance/${empId}`, { params: { year } }).catch(() => ({ data: [] })),
+        api
+          .get('/leaves', { params: { employeeId: empId, status: 'PENDING' } })
+          .catch(() => ({ data: [] })),
+        api.get('/payroll', { params: { employeeId: empId, month, year } }).catch(() => ({ data: [] })),
+        api
+          .get('/payroll/advances', { params: { employeeId: empId, month, year } })
+          .catch(() => ({ data: [] })),
+      ]);
+
+      setAttendanceCalendar(calRes.data || []);
+      setLeaveBalances(balRes.data || []);
+      setPendingLeaveCount((leaveRes.data || []).length);
+      setPayroll((payRes.data || [])[0] || null);
+      const advSum = (advRes.data || []).reduce(
+        (s: number, a: any) => s + Number(a.amount || 0),
+        0,
+      );
+      setAdvancesTotal(advSum);
+    } finally {
+      setLoadingProfileLive(false);
+    }
+  }, []);
 
   useEffect(() => {
-    load();
-  }, [search, deptFilter, statusFilter]);
+    loadMasterData();
+  }, [loadMasterData]);
 
   useEffect(() => {
-    if (!calendarEmp) return;
-    api
-      .get(`/attendance/employee/${calendarEmp.id}/calendar`, {
-        params: { month: calMonth, year: calYear },
+    const empParam = searchParams.get('employeeId');
+    if (empParam && employees.some((e) => e.id === empParam)) {
+      setSelectedEmployeeId(empParam);
+      setView('profile');
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, employees, setSearchParams]);
+
+  useEffect(() => {
+    if (view === 'profile' && selectedEmployeeId) {
+      loadEmployeeLiveStats(selectedEmployeeId);
+    }
+  }, [view, selectedEmployeeId, loadEmployeeLiveStats]);
+
+  const visibleDepartments = useMemo(() => {
+    if (!branchFilter) return departments;
+    return departments.filter((d) => !d.branchId || d.branchId === branchFilter);
+  }, [departments, branchFilter]);
+
+  const filteredEmployees = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return [...employees]
+      .filter((emp) => {
+        if (branchFilter && emp.branch?.id !== branchFilter) return false;
+        if (departmentFilter && emp.department?.id !== departmentFilter) return false;
+        if (
+          q &&
+          !emp.fullName.toLowerCase().includes(q) &&
+          !emp.phone.toLowerCase().includes(q) &&
+          !emp.employeeCode.toLowerCase().includes(q) &&
+          !emp.designation.toLowerCase().includes(q)
+        ) {
+          return false;
+        }
+        return true;
       })
-      .then((res) => setCalendarDays(res.data));
-  }, [calendarEmp, calMonth, calYear]);
+      .sort((a, b) => a.fullName.localeCompare(b.fullName));
+  }, [employees, branchFilter, departmentFilter, searchQuery]);
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setForm((f) => ({ ...f, govIdPhotoUrl: String(reader.result || '') }));
-    };
-    reader.readAsDataURL(file);
-  };
+  const selectedEmployee = useMemo(
+    () => employees.find((e) => e.id === selectedEmployeeId) || null,
+    [employees, selectedEmployeeId],
+  );
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await api.post('/employees', {
-      ...form,
-      email: form.email || undefined,
-      dateOfBirth: form.dateOfBirth || undefined,
-      baseSalary: Number(form.baseSalary),
-    });
-    setModalOpen(false);
-    load();
-  };
-
-  const handleDeactivate = async (id: string) => {
-    if (!confirm('Deactivate this employee?')) return;
-    await api.delete(`/employees/${id}`);
-    load();
-  };
-
-  const handleEditSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editEmp) return;
-    await api.patch(`/employees/${editEmp.id}`, {
-      fullName: editEmp.fullName,
-      phone: editEmp.phone,
-      emergencyContactPhone: editEmp.emergencyContactPhone,
-      address: editEmp.address,
-      designation: editEmp.designation,
-      departmentId: editEmp.departmentId,
-      baseSalary: Number(editEmp.baseSalary),
-    });
-    setEditEmp(null);
-    load();
+  const handleToggleStatus = async () => {
+    if (!selectedEmployee) return;
+    if (selectedEmployee.status === 'INACTIVE') {
+      await api.patch(`/employees/${selectedEmployee.id}`, { status: 'ACTIVE' });
+    } else {
+      await api.delete(`/employees/${selectedEmployee.id}`);
+    }
+    await loadMasterData();
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap flex-1 items-center gap-2">
-          <div className="relative flex-1 min-w-[200px] max-w-xs">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, ID, phone..."
-              className="w-full rounded-lg border border-border bg-card py-2 pl-9 pr-3 text-sm"
-            />
-          </div>
-          <select
-            value={deptFilter}
-            onChange={(e) => setDeptFilter(e.target.value)}
-            className="rounded-lg border border-border bg-card px-3 py-2 text-sm"
-          >
-            <option value="">All Departments</option>
-            {departments.map((d) => (
-              <option key={d.id} value={d.id}>{d.name}</option>
-            ))}
-          </select>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-lg border border-border bg-card px-3 py-2 text-sm"
-          >
-            <option value="">All Status</option>
-            <option value="ACTIVE">Active</option>
-            <option value="INACTIVE">Inactive</option>
-          </select>
-        </div>
-        <Button onClick={() => setModalOpen(true)}>
-          <Plus className="h-4 w-4" /> Add Employee
-        </Button>
-      </div>
-
-      {/* Desktop Table */}
-      <Card className="hidden overflow-x-auto md:block">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground">
-            <tr>
-              <th className="p-3">Employee ID</th>
-              <th className="p-3">Name</th>
-              <th className="p-3">Department</th>
-              <th className="p-3">Designation</th>
-              <th className="p-3">Base Salary</th>
-              <th className="p-3">Gov ID</th>
-              <th className="p-3">Phone / Emergency</th>
-              <th className="p-3">Address</th>
-              <th className="p-3">Blood / DOB / Marital</th>
-              <th className="p-3">Status</th>
-              <th className="p-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {employees.slice((page - 1) * 10, page * 10).map((emp) => (
-              <tr key={emp.id} className="hover:bg-muted/30">
-                <td className="p-3 font-mono text-xs">{emp.employeeCode}</td>
-                <td className="p-3">
-                  <div className="flex items-center gap-2.5">
-                    {emp.govIdPhotoUrl || emp.profilePhotoUrl ? (
-                      <img
-                        src={emp.govIdPhotoUrl || emp.profilePhotoUrl}
-                        alt={emp.fullName}
-                        className="h-9 w-9 shrink-0 rounded-full object-cover border border-border"
-                      />
-                    ) : (
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold">
-                        {emp.fullName?.charAt(0)?.toUpperCase()}
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setCalendarEmp(emp)}
-                      className="font-medium text-[#263B70] hover:underline text-left dark:text-blue-400"
-                    >
-                      {emp.fullName}
-                    </button>
-                  </div>
-                </td>
-                <td className="p-3">{emp.department?.name}</td>
-                <td className="p-3">{emp.designation}</td>
-                <td className="p-3 font-medium">
-                  {formatINR(emp.salaryStructure?.baseSalary || 0)}
-                </td>
-                <td className="p-3 text-xs">
-                  <div className="flex items-center gap-2">
-                    {emp.govIdPhotoUrl && (
-                      <img
-                        src={emp.govIdPhotoUrl}
-                        alt="Gov ID"
-                        className="h-8 w-8 rounded object-cover border border-border"
-                      />
-                    )}
-                    <span>{emp.govIdNumber || '—'}</span>
-                  </div>
-                </td>
-                <td className="p-3 text-xs">
-                  <p>{emp.phone}</p>
-                  <p className="text-muted-foreground">
-                    Emg: {emp.emergencyContactPhone || '—'}
-                  </p>
-                </td>
-                <td className="p-3 text-xs max-w-[160px] truncate" title={emp.address || ''}>
-                  {emp.address || '—'}
-                </td>
-                <td className="p-3 text-xs">
-                  <p>
-                    {emp.bloodGroup || '—'} • {emp.maritalStatus || '—'}
-                  </p>
-                  <p className="text-muted-foreground">
-                    {emp.dateOfBirth
-                      ? new Date(emp.dateOfBirth).toLocaleDateString('en-IN')
-                      : '—'}
-                  </p>
-                </td>
-                <td className="p-3">
-                  <Badge variant={emp.status === 'ACTIVE' ? 'success' : 'neutral'}>
-                    {emp.status}
-                  </Badge>
-                </td>
-                <td className="p-3 text-right space-x-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      setEditEmp({
-                        ...emp,
-                        baseSalary: emp.salaryStructure?.baseSalary || 0,
-                      })
-                    }
-                    title="Edit"
-                  >
-                    <Pencil className="h-4 w-4 text-[#263B70]" />
-                  </Button>
-                  {emp.status === 'ACTIVE' && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleDeactivate(emp.id)}
-                      title="Deactivate"
-                    >
-                      <UserX className="h-4 w-4 text-rose-600" />
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Card>
-      <Pagination page={page} total={employees.length} onChange={setPage} />
-
-      {/* Mobile Cards */}
-      <div className="space-y-3 md:hidden">
-        {employees.map((emp) => (
-          <Card key={emp.id} className="p-4 space-y-2">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setCalendarEmp(emp)}
-                  className="font-semibold text-[#263B70] hover:underline text-left dark:text-blue-400"
-                >
-                  {emp.fullName}
-                </button>
-                <p className="text-xs text-muted-foreground">
-                  {emp.employeeCode} • {emp.designation}
-                </p>
-              </div>
-              <Badge variant={emp.status === 'ACTIVE' ? 'success' : 'neutral'}>
-                {emp.status}
-              </Badge>
+    <div className="space-y-3.5">
+      {/* ================================================================== */}
+      {/* VIEW 1: Staff Directory List (Image 2)                             */}
+      {/* ================================================================== */}
+      {view === 'list' && (
+        <div className="space-y-3.5">
+          {/* Header */}
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
+                Staff Directory
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                {employees.length} staff · tap a card for full details
+              </p>
             </div>
-            <div className="text-xs text-muted-foreground space-y-1">
-              <p>
-                {emp.department?.name} •{' '}
-                <strong className="text-foreground">
-                  {formatINR(emp.salaryStructure?.baseSalary || 0)}
-                </strong>
-              </p>
-              <p>
-                Phone: {emp.phone} | Emg: {emp.emergencyContactPhone || '—'}
-              </p>
-              <p>
-                Gov ID: {emp.govIdNumber || '—'} | Blood: {emp.bloodGroup || '—'} |{' '}
-                {emp.maritalStatus || '—'}
-              </p>
-              <p>Address: {emp.address || '—'}</p>
-            </div>
-          </Card>
-        ))}
-      </div>
-      <Pagination page={page} total={employees.length} onChange={setPage} />
-
-      <Modal
-        open={!!calendarEmp}
-        onClose={() => setCalendarEmp(null)}
-        title={`Attendance Calendar — ${calendarEmp?.fullName || ''}`}
-      >
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <select
-              value={calMonth}
-              onChange={(e) => setCalMonth(Number(e.target.value))}
-              className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm"
+            <button
+              type="button"
+              onClick={() => {
+                setFormMode('create');
+                setView('form');
+              }}
+              className="shrink-0 rounded-full bg-[#3832B8] px-4 py-2 text-xs font-semibold text-white shadow-md hover:bg-[#2f299e] transition"
             >
-              {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
-                <option key={m} value={m}>
-                  Month {m}
-                </option>
-              ))}
-            </select>
-            <input
-              type="number"
-              value={calYear}
-              onChange={(e) => setCalYear(Number(e.target.value))}
-              className="w-24 rounded-lg border border-border bg-background px-3 py-1.5 text-sm"
-            />
+              Add staff
+            </button>
           </div>
-          <AttendanceCalendar days={calendarDays} />
-        </div>
-      </Modal>
 
-      <Modal open={!!editEmp} onClose={() => setEditEmp(null)} title="Edit Employee">
-        {editEmp && (
-          <form onSubmit={handleEditSave} className="space-y-3">
-            <input
-              required
-              placeholder="Full Name"
-              value={editEmp.fullName || ''}
-              onChange={(e) => setEditEmp({ ...editEmp, fullName: e.target.value })}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-            />
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <input
-                required
-                placeholder="Phone"
-                value={editEmp.phone || ''}
-                onChange={(e) => setEditEmp({ ...editEmp, phone: e.target.value })}
-                className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
-              />
-              <input
-                placeholder="Emergency Number"
-                value={editEmp.emergencyContactPhone || ''}
-                onChange={(e) =>
-                  setEditEmp({ ...editEmp, emergencyContactPhone: e.target.value })
-                }
-                className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
-              />
-            </div>
-            <input
-              placeholder="Address"
-              value={editEmp.address || ''}
-              onChange={(e) => setEditEmp({ ...editEmp, address: e.target.value })}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-            />
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <input
-                required
-                placeholder="Designation"
-                value={editEmp.designation || ''}
-                onChange={(e) => setEditEmp({ ...editEmp, designation: e.target.value })}
-                className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
-              />
-              <input
-                required
-                type="number"
-                placeholder="Base Salary"
-                value={editEmp.baseSalary || 0}
-                onChange={(e) => setEditEmp({ ...editEmp, baseSalary: e.target.value })}
-                className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
-              />
-            </div>
-            <Button type="submit" className="w-full">
-              Save Changes
-            </Button>
-          </form>
-        )}
-      </Modal>
-
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Add New Employee">
-        <form onSubmit={handleCreate} className="space-y-3">
-          <input
-            required
-            placeholder="Full Name"
-            value={form.fullName}
-            onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-          />
-          <input
-            required
-            placeholder="Phone Number"
-            value={form.phone}
-            onChange={(e) => setForm({ ...form, phone: e.target.value })}
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-          />
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <input
-              placeholder="Emergency Number"
-              value={form.emergencyContactPhone}
-              onChange={(e) => setForm({ ...form, emergencyContactPhone: e.target.value })}
-              className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
-            />
-            <input
-              placeholder="Address"
-              value={form.address}
-              onChange={(e) => setForm({ ...form, address: e.target.value })}
-              className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
-            />
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-xs text-muted-foreground">DOB</label>
-              <input
-                type="date"
-                value={form.dateOfBirth}
-                onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-muted-foreground">Blood Group</label>
-              <select
-                value={form.bloodGroup}
-                onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-              >
-                <option value="">Select</option>
-                {['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map((bg) => (
-                  <option key={bg} value={bg}>
-                    {bg}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-muted-foreground">Marriage Status</label>
-              <select
-                value={form.maritalStatus}
-                onChange={(e) => setForm({ ...form, maritalStatus: e.target.value })}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-              >
-                <option value="Single">Single</option>
-                <option value="Married">Married</option>
-              </select>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <input
-              placeholder="Government ID Number"
-              value={form.govIdNumber}
-              onChange={(e) => setForm({ ...form, govIdNumber: e.target.value })}
-              className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
-            />
-            <div>
-              <label className="mb-1 block text-xs text-muted-foreground">
-                Gov ID Card Photo
-              </label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoUpload}
-                className="w-full text-xs"
-              />
-            </div>
-          </div>
-          <input
-            required
-            placeholder="Designation (e.g. Cashier)"
-            value={form.designation}
-            onChange={(e) => setForm({ ...form, designation: e.target.value })}
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-          />
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {/* Row 1: Branch + Department */}
+          <div className="grid grid-cols-2 gap-2">
             <select
-              required
-              value={form.branchId}
-              onChange={(e) => setForm({ ...form, branchId: e.target.value })}
-              className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              value={branchFilter}
+              onChange={(e) => {
+                setBranchFilter(e.target.value);
+                setDepartmentFilter('');
+              }}
+              aria-label="Filter by branch"
+              className={`min-w-0 rounded-full ${frostedCls} px-4 py-2.5 text-xs sm:text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-[#3832B8]/30`}
             >
+              <option value="">All Branches</option>
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
                 </option>
               ))}
             </select>
+
             <select
-              required
-              value={form.departmentId}
-              onChange={(e) => setForm({ ...form, departmentId: e.target.value })}
-              className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              value={departmentFilter}
+              onChange={(e) => setDepartmentFilter(e.target.value)}
+              aria-label="Filter by department"
+              className={`min-w-0 rounded-full ${frostedCls} px-4 py-2.5 text-xs sm:text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-[#3832B8]/30`}
             >
-              {departments.map((d) => (
+              <option value="">All Departments</option>
+              {visibleDepartments.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
                 </option>
               ))}
             </select>
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+
+          {/* Row 2: Search */}
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-4 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
-              required
-              type="number"
-              placeholder="Base Monthly Salary (₹)"
-              value={form.baseSalary}
-              onChange={(e) => setForm({ ...form, baseSalary: e.target.value })}
-              className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
-            />
-            <input
-              required
-              type="date"
-              value={form.joiningDate}
-              onChange={(e) => setForm({ ...form, joiningDate: e.target.value })}
-              className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by name, phone or ID"
+              className={`w-full rounded-full ${frostedCls} py-2.5 pl-10 pr-4 text-xs sm:text-sm text-foreground placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#3832B8]/30`}
             />
           </div>
-          <Button type="submit" className="w-full">
-            Create Employee
-          </Button>
-        </form>
-      </Modal>
+
+          {/* Meta Row */}
+          <div className="flex items-center justify-between px-1 text-[11px] text-muted-foreground">
+            <span>
+              Showing {filteredEmployees.length} of {employees.length} staff
+            </span>
+            <span>Sorted by name</span>
+          </div>
+
+          {/* Staff Cards */}
+          {loadingList ? (
+            <div className={`rounded-2xl ${frostedCls} p-8 text-center text-xs text-muted-foreground`}>
+              Loading staff directory...
+            </div>
+          ) : filteredEmployees.length === 0 ? (
+            <div className={`rounded-2xl ${frostedCls} p-8 text-center text-xs text-muted-foreground`}>
+              No staff members match the current filters.
+            </div>
+          ) : (
+            <div className="space-y-2.5 pb-4">
+              {filteredEmployees.map((emp) => {
+                const service = calcServiceDuration(emp.joiningDate);
+                const statusBadge =
+                  emp.status === 'ACTIVE'
+                    ? {
+                        label: 'Active',
+                        cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
+                      }
+                    : emp.status === 'ON_LEAVE'
+                      ? {
+                          label: 'On leave',
+                          cls: 'bg-indigo-100 text-[#3832B8] dark:bg-indigo-950/60 dark:text-indigo-300',
+                        }
+                      : {
+                          label: 'Inactive',
+                          cls: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+                        };
+
+                return (
+                  <button
+                    key={emp.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedEmployeeId(emp.id);
+                      setView('profile');
+                    }}
+                    className={`flex w-full items-center justify-between gap-3 rounded-2xl ${frostedCls} p-3.5 text-left hover:bg-white dark:hover:bg-card transition`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      {emp.profilePhotoUrl ? (
+                        <img
+                          src={emp.profilePhotoUrl}
+                          alt={emp.fullName}
+                          className="h-10 w-10 shrink-0 rounded-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#3832B8]/10 text-sm font-bold text-[#3832B8] dark:bg-indigo-500/20 dark:text-indigo-200">
+                          {emp.fullName.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-foreground">
+                          {emp.fullName}
+                        </p>
+                        <p className="truncate text-[11px] text-muted-foreground">
+                          {emp.designation} · {service.short} of service
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">{emp.phone}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${statusBadge.cls}`}
+                      >
+                        {statusBadge.label}
+                      </span>
+                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================================================================== */}
+      {/* VIEW 2: Staff Profile (Image 3)                                    */}
+      {/* ================================================================== */}
+      {view === 'profile' && selectedEmployee && (
+        <StaffProfileView
+          employee={selectedEmployee}
+          attendanceCalendar={attendanceCalendar}
+          leaveBalances={leaveBalances}
+          pendingLeaveCount={pendingLeaveCount}
+          payroll={payroll}
+          advancesTotal={advancesTotal}
+          loadingLive={loadingProfileLive}
+          onBack={() => setView('list')}
+          onEdit={() => {
+            setFormMode('edit');
+            setView('form');
+          }}
+          onViewPayslip={() => navigate('/admin/payroll')}
+          onToggleStatus={handleToggleStatus}
+        />
+      )}
+
+      {/* ================================================================== */}
+      {/* VIEW 3: Add / Edit Staff Form (Image 4)                            */}
+      {/* ================================================================== */}
+      {view === 'form' && (
+        <StaffFormView
+          mode={formMode}
+          initialEmployee={formMode === 'edit' ? selectedEmployee : null}
+          branches={branches}
+          departments={departments}
+          shifts={shifts}
+          onCancel={() => setView(formMode === 'edit' && selectedEmployee ? 'profile' : 'list')}
+          onSaved={async (savedId) => {
+            await loadMasterData();
+            if (savedId) {
+              setSelectedEmployeeId(savedId);
+              setView('profile');
+            } else {
+              setView('list');
+            }
+          }}
+        />
+      )}
     </div>
   );
 };
