@@ -25,10 +25,15 @@ export class PayrollService {
     components: { name: string; type: ComponentType; amount: number }[],
   ) {
     return this.prisma.$transaction(async (tx) => {
+      const emp = await tx.employee.findUnique({
+        where: { id: employeeId },
+        select: { fullName: true },
+      });
+
       const structure = await tx.salaryStructure.upsert({
         where: { employeeId },
-        update: { baseSalary },
-        create: { employeeId, baseSalary },
+        update: { baseSalary, ...(emp?.fullName ? { employeeName: emp.fullName } : {}) },
+        create: { employeeId, employeeName: emp?.fullName, baseSalary },
       });
 
       await tx.salaryComponent.deleteMany({

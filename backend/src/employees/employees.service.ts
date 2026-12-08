@@ -184,6 +184,7 @@ export class EmployeesService {
       await tx.salaryStructure.create({
         data: {
           employeeId: created.id,
+          employeeName: created.fullName,
           baseSalary: dto.baseSalary,
         },
       });
@@ -298,12 +299,27 @@ export class EmployeesService {
         include: { department: true, branch: true, shift: true, salaryStructure: true },
       });
 
-      if (baseSalary !== undefined) {
-        await tx.salaryStructure.upsert({
+      if (baseSalary !== undefined || dto.fullName !== undefined) {
+        const existingStructure = await tx.salaryStructure.findUnique({
           where: { employeeId: id },
-          update: { baseSalary },
-          create: { employeeId: id, baseSalary },
         });
+        if (existingStructure) {
+          await tx.salaryStructure.update({
+            where: { employeeId: id },
+            data: {
+              ...(baseSalary !== undefined ? { baseSalary } : {}),
+              employeeName: emp.fullName,
+            },
+          });
+        } else if (baseSalary !== undefined) {
+          await tx.salaryStructure.create({
+            data: {
+              employeeId: id,
+              employeeName: emp.fullName,
+              baseSalary,
+            },
+          });
+        }
       }
 
       await tx.auditLog.create({

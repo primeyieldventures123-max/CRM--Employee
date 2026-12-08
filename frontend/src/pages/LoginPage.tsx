@@ -149,8 +149,8 @@ export const LoginPage: React.FC = () => {
         <button
           type="button"
           onClick={() => {
-            setValue('email', 'admin@sangamam.com', { shouldValidate: true });
-            setValue('password', 'Admin@123', { shouldValidate: true });
+            setValue('email', 'rahmathullah@gmail.com', { shouldValidate: true });
+            setValue('password', 'rahmathullah@123', { shouldValidate: true });
           }}
           className="mt-6 w-full rounded-lg bg-muted p-3 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/80 active:scale-[0.99] cursor-pointer"
         >
@@ -160,7 +160,7 @@ export const LoginPage: React.FC = () => {
               Tap to fill
             </span>
           </div>
-          <p className="mt-0.5">admin@sangamam.com / Admin@123</p>
+          <p className="mt-0.5">rahmathullah@gmail.com / rahmathullah@123</p>
         </button>
       </Card>
 
