@@ -302,6 +302,7 @@ model Holiday {
 model SalaryStructure {
   id            String            @id @default(uuid())
   employeeId    String            @unique
+  employeeName  String?           @map("employee_name")
   employee      Employee          @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   baseSalary    Decimal           @db.Decimal(12, 2)
   effectiveFrom DateTime          @default(now())
