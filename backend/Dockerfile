@@ -1,10 +1,10 @@
 FROM node:20-alpine AS builder
 WORKDIR /app
-COPY package*.json ./
-COPY prisma ./prisma/
+COPY backend/package*.json ./
+COPY backend/prisma ./prisma/
 RUN npm install
 RUN npx prisma generate
-COPY . .
+COPY backend/ .
 RUN npm run build
 
 FROM node:20-alpine
