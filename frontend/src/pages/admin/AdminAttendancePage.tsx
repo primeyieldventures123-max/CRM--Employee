@@ -34,6 +34,7 @@ export const AdminAttendancePage: React.FC = () => {
   const [deptFilter, setDeptFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [markFilter, setMarkFilter] = useState<'' | 'P' | 'L' | 'LV' | 'A'>('');
+  const [desktopTab, setDesktopTab] = useState<'ALL' | 'UNMARKED' | 'MARKED'>('ALL');
   const [draftMarks, setDraftMarks] = useState<Record<string, 'P' | 'L' | 'LV' | 'A'>>({});
   const [pendingLeaveEmpIds, setPendingLeaveEmpIds] = useState<string[]>([]);
   const [savingBulk, setSavingBulk] = useState(false);
@@ -50,6 +51,10 @@ export const AdminAttendancePage: React.FC = () => {
   const [selectedAbsentDates, setSelectedAbsentDates] = useState<string[]>([]);
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
   const [bulkMarkingPresent, setBulkMarkingPresent] = useState(false);
+  const [desktopSelectedDate, setDesktopSelectedDate] = useState<string | null>(null);
+  const [desktopCorrectionStatus, setDesktopCorrectionStatus] = useState<'P' | 'L' | 'LV' | 'A'>('P');
+  const [desktopCorrectionNote, setDesktopCorrectionNote] = useState('');
+  const [savingCorrection, setSavingCorrection] = useState(false);
 
   // Daily Attendance Entry Modal state
   const [entryDate, setEntryDate] = useState<string | null>(null);
@@ -133,15 +138,67 @@ export const AdminAttendancePage: React.FC = () => {
     }
   }, [location.state, employees]);
 
+  const selectDesktopDay = (day: EmployeeCalendarDay) => {
+    setDesktopSelectedDate(day.date);
+    if (day.isLate) setDesktopCorrectionStatus('L');
+    else if (day.status === 'LEAVE') setDesktopCorrectionStatus('LV');
+    else if (day.status === 'ABSENT') setDesktopCorrectionStatus('A');
+    else setDesktopCorrectionStatus('P');
+    setDesktopCorrectionNote(day.remarks || '');
+  };
+
   const loadCalendar = async (empId: string, m: number, y: number) => {
     const res = await api.get(`/attendance/employee/${empId}/calendar`, {
       params: { month: m, year: y },
     });
-    setCalendarDays(res.data);
+    const days: EmployeeCalendarDay[] = res.data || [];
+    setCalendarDays(days);
+    if (days.length > 0) {
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const preferred =
+        (desktopSelectedDate && days.find((d) => d.date === desktopSelectedDate)) ||
+        days.find((d) => d.date === todayStr) ||
+        days.find((d) => d.status !== 'UNMARKED' && d.status !== 'WEEKLY_OFF' && d.status !== 'HOLIDAY') ||
+        days[0];
+      if (preferred) {
+        selectDesktopDay(preferred);
+      }
+    }
   };
 
   useEffect(() => {
-    if (selectedEmp) {
+    const markOptions: {
+    code: 'P' | 'L' | 'LV' | 'A';
+    fullLabel: string;
+    activeClass: string;
+  }[] = [
+    {
+      code: 'P',
+      fullLabel: 'Present',
+      activeClass:
+        'bg-emerald-100 text-emerald-800 ring-1 ring-emerald-400/60 dark:bg-emerald-900/60 dark:text-emerald-200',
+    },
+    {
+      code: 'L',
+      fullLabel: 'Late',
+      activeClass:
+        'bg-amber-100 text-amber-800 ring-1 ring-amber-400/60 dark:bg-amber-900/60 dark:text-amber-200',
+    },
+    {
+      code: 'LV',
+      fullLabel: 'Leave',
+      activeClass:
+        'bg-indigo-100 text-indigo-800 ring-1 ring-indigo-400/60 dark:bg-indigo-900/60 dark:text-indigo-200',
+    },
+    {
+      code: 'A',
+      fullLabel: 'Absent',
+      activeClass:
+        'bg-rose-100 text-rose-800 ring-1 ring-rose-400/60 dark:bg-rose-900/60 dark:text-rose-200',
+    },
+  ];
+
+  if (selectedEmp) {
       setHistoryFilter('');
       setSelectedAbsentDates([]);
       loadCalendar(selectedEmp.id, calMonth, calYear);
@@ -516,6 +573,95 @@ export const AdminAttendancePage: React.FC = () => {
   };
 
   // VIEW 2: Employee Attendance Calendar (Liquid Morphism UI matching Image 3)
+  const handleSaveDesktopCorrection = async () => {
+    if (!selectedEmp || !desktopSelectedDate) return;
+    setSavingCorrection(true);
+    try {
+      const res = await api.get('/attendance', {
+        params: { employeeId: selectedEmp.id, date: desktopSelectedDate },
+      });
+      const rec = res.data?.[0] || null;
+      const payload =
+        desktopCorrectionStatus === 'P'
+          ? {
+              status: 'PRESENT',
+              scheduledIn: '09:00',
+              scheduledOut: '18:00',
+              clockIn: '09:00',
+              clockOut: '18:00',
+              breakMinutes: 60,
+              graceMinutes: 10,
+              remarks: desktopCorrectionNote.trim(),
+            }
+          : desktopCorrectionStatus === 'L'
+            ? {
+                status: 'PRESENT',
+                scheduledIn: '09:00',
+                scheduledOut: '18:00',
+                clockIn: '09:30',
+                clockOut: '18:00',
+                breakMinutes: 60,
+                graceMinutes: 10,
+                remarks: desktopCorrectionNote.trim(),
+              }
+            : desktopCorrectionStatus === 'LV'
+              ? { status: 'LEAVE', remarks: desktopCorrectionNote.trim() }
+              : { status: 'ABSENT', remarks: desktopCorrectionNote.trim() };
+
+      if (rec) {
+        await api.patch(`/attendance/${rec.id}/correct`, {
+          ...payload,
+          reason: 'Admin correction',
+        });
+        showToast('Attendance correction saved');
+      } else {
+        await api.post('/attendance', {
+          employeeId: selectedEmp.id,
+          date: desktopSelectedDate,
+          ...payload,
+        });
+        showToast('Attendance saved');
+      }
+      await loadCalendar(selectedEmp.id, calMonth, calYear);
+      await loadList();
+    } catch (err: any) {
+      showToast(err.response?.data?.message || 'Failed to save correction', 'error');
+    } finally {
+      setSavingCorrection(false);
+    }
+  };
+
+  const markOptions: {
+    code: 'P' | 'L' | 'LV' | 'A';
+    fullLabel: string;
+    activeClass: string;
+  }[] = [
+    {
+      code: 'P',
+      fullLabel: 'Present',
+      activeClass:
+        'bg-emerald-100 text-emerald-800 ring-1 ring-emerald-400/60 dark:bg-emerald-900/60 dark:text-emerald-200',
+    },
+    {
+      code: 'L',
+      fullLabel: 'Late',
+      activeClass:
+        'bg-amber-100 text-amber-800 ring-1 ring-amber-400/60 dark:bg-amber-900/60 dark:text-amber-200',
+    },
+    {
+      code: 'LV',
+      fullLabel: 'Leave',
+      activeClass:
+        'bg-indigo-100 text-indigo-800 ring-1 ring-indigo-400/60 dark:bg-indigo-900/60 dark:text-indigo-200',
+    },
+    {
+      code: 'A',
+      fullLabel: 'Absent',
+      activeClass:
+        'bg-rose-100 text-rose-800 ring-1 ring-rose-400/60 dark:bg-rose-900/60 dark:text-rose-200',
+    },
+  ];
+
   if (selectedEmp) {
     const monthName = new Date(calYear, calMonth - 1).toLocaleString('en-IN', {
       month: 'long',
@@ -523,9 +669,307 @@ export const AdminAttendancePage: React.FC = () => {
     });
     const firstDayOffset = new Date(calYear, calMonth - 1, 1).getDay();
     const preview = calcPreview();
+    const desktopPresentCount = calendarDays.filter(
+      (d) => (d.status === 'PRESENT' || d.status === 'WFH') && !d.isLate,
+    ).length;
+    const desktopLateCount = calendarDays.filter((d) => d.isLate).length;
+    const desktopLeaveCount = calendarDays.filter((d) => d.status === 'LEAVE').length;
+    const desktopAbsentCount = calendarDays.filter((d) => d.status === 'ABSENT').length;
+    const desktopPayDays = calendarDays.filter(
+      (d) => d.status !== 'ABSENT' && d.status !== 'UNMARKED',
+    ).length;
+    const activeDesktopDay =
+      calendarDays.find((d) => d.date === desktopSelectedDate) || calendarDays[0] || null;
 
     return (
-      <div className="space-y-3.5">
+      <>
+      {/* Desktop Attendance History View (Image 5) */}
+      <div className="hidden lg:block space-y-4">
+        {/* Top Header */}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setSelectedEmp(null)}
+            aria-label="Back to attendance list"
+            className="liquid-glass flex h-9 w-9 items-center justify-center rounded-full text-foreground hover:bg-white transition-colors"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">
+              Attendance History
+            </h1>
+            <p className="text-xs text-muted-foreground">Select a day to correct it</p>
+          </div>
+        </div>
+
+        {/* Filter Pills Row */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative">
+            <select
+              value={selectedEmp.id}
+              onChange={(e) => {
+                const found = employees.find((emp) => emp.id === e.target.value);
+                if (found) setSelectedEmp(found);
+              }}
+              aria-label="Select employee"
+              className="liquid-glass appearance-none rounded-full px-4 py-2 pr-9 text-sm font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-[#3832B8]/30"
+            >
+              {employees.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  {emp.fullName}
+                  {emp.designation ? ` · ${emp.designation}` : ''}
+                  {emp.employeeCode ? ` · ${emp.employeeCode}` : ''}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          </div>
+
+          <div className="liquid-glass flex items-center gap-1 rounded-full px-2.5 py-1.5">
+            <button
+              type="button"
+              onClick={prevMonth}
+              aria-label="Previous month"
+              className="flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <span className="min-w-[115px] text-center text-sm font-semibold text-foreground">
+              {monthName}
+            </span>
+            <button
+              type="button"
+              onClick={nextMonth}
+              aria-label="Next month"
+              className="flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {selectedEmp.department?.name && (
+            <div className="liquid-glass rounded-full px-4 py-2 text-sm font-medium text-foreground">
+              {selectedEmp.department.name}
+            </div>
+          )}
+        </div>
+
+        {/* Main 2-Column Layout */}
+        <div className="grid grid-cols-12 gap-5 items-start">
+          {/* Left: 4 Stat Cards + Calendar Grid */}
+          <div className="col-span-8 space-y-4">
+            <div className="grid grid-cols-4 gap-3">
+              {[
+                { label: 'Present', value: desktopPresentCount, color: 'text-[#15803D]' },
+                { label: 'Late', value: desktopLateCount, color: 'text-[#A16207]' },
+                { label: 'Leave', value: desktopLeaveCount, color: 'text-[#4338CA]' },
+                { label: 'Absent', value: desktopAbsentCount, color: 'text-[#B91C1C]' },
+              ].map((stat) => (
+                <div key={stat.label} className="liquid-glass rounded-2xl px-4 py-3 text-left">
+                  <p className="text-xs font-medium text-muted-foreground">{stat.label}</p>
+                  <p className={`mt-1 text-2xl font-bold leading-tight ${stat.color}`}>
+                    {stat.value}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="liquid-glass rounded-3xl p-5">
+              <div className="mb-3 grid grid-cols-7 text-center">
+                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+                  <div key={d} className="text-xs font-semibold text-muted-foreground">
+                    {d}
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-7 gap-2">
+                {Array.from({ length: firstDayOffset }).map((_, idx) => (
+                  <div key={`d-empty-${idx}`} />
+                ))}
+
+                {calendarDays.map((day) => {
+                  const dayNum = Number(day.date.slice(-2));
+                  const isSelected = day.date === desktopSelectedDate;
+                  let tileCls = 'bg-white/60 text-foreground hover:bg-white dark:bg-slate-800/40';
+                  let subLabel = '';
+
+                  if (day.isLate) {
+                    tileCls = 'bg-[#FBE7B5] text-amber-950';
+                    subLabel = 'Late';
+                  } else if (day.status === 'PRESENT' || day.status === 'WFH') {
+                    tileCls = 'bg-[#D6F0E0] text-emerald-950';
+                    subLabel = day.status === 'WFH' ? 'WFH' : 'Present';
+                  } else if (day.status === 'LEAVE' || day.status === 'PERMISSION' || day.status === 'HALF_DAY') {
+                    tileCls = 'bg-[#E9D5FF]/80 text-indigo-950';
+                    subLabel =
+                      day.status === 'PERMISSION'
+                        ? 'Permission'
+                        : day.status === 'HALF_DAY'
+                          ? 'Half day'
+                          : 'Leave';
+                  } else if (day.status === 'ABSENT') {
+                    tileCls = 'bg-[#FADADD] text-rose-950';
+                    subLabel = 'Absent';
+                  } else if (day.status === 'WEEKLY_OFF' || day.status === 'HOLIDAY') {
+                    tileCls = 'bg-slate-100/90 text-slate-600 dark:bg-slate-800/70 dark:text-slate-300';
+                    subLabel = day.status === 'HOLIDAY' ? 'Holiday' : 'Weekly off';
+                  }
+
+                  return (
+                    <button
+                      key={day.date}
+                      type="button"
+                      onClick={() => selectDesktopDay(day)}
+                      className={`flex h-20 flex-col items-start justify-between rounded-2xl p-2.5 text-left transition-all hover:scale-[1.02] ${tileCls} ${
+                        isSelected ? 'ring-2 ring-[#3832B8] shadow-sm' : ''
+                      }`}
+                    >
+                      <span className="text-sm font-bold leading-none">{dayNum}</span>
+                      <span className="text-[11px] font-medium leading-none truncate w-full">
+                        {subLabel || (day.hasPendingLeave ? 'Pending' : '')}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-black/5 dark:border-white/10 pt-3.5 text-xs text-muted-foreground">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[#D6F0E0]" /> Present
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[#FBE7B5]" /> Late
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[#E9D5FF]" /> Leave
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[#FADADD]" /> Absent
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-slate-200" /> Weekly off
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Sticky Day Correction Panel */}
+          <div className="col-span-4 liquid-glass rounded-3xl p-5 sticky top-5 flex flex-col justify-between min-h-[540px]">
+            <div className="space-y-5">
+              {/* Employee Header */}
+              <div className="flex items-center gap-3 pb-4 border-b border-black/5 dark:border-white/10">
+                <StaffAvatar
+                  name={selectedEmp.fullName}
+                  photoUrl={selectedEmp.govIdPhotoUrl || selectedEmp.profilePhotoUrl}
+                  sizeClass="h-10 w-10 text-sm"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-foreground">
+                    {selectedEmp.fullName}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {[selectedEmp.designation, selectedEmp.department?.name, selectedEmp.employeeCode]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+              </div>
+
+              {/* Selected Day Info */}
+              {activeDesktopDay && (
+                <>
+                  <div>
+                    <p className="text-base font-bold text-foreground">
+                      {new Intl.DateTimeFormat('en-IN', {
+                        weekday: 'short',
+                        day: 'numeric',
+                        month: 'short',
+                      }).format(new Date(activeDesktopDay.date + 'T00:00:00'))}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {activeDesktopDay.status === 'UNMARKED'
+                        ? 'Not marked yet'
+                        : activeDesktopDay.isLate
+                          ? 'Currently marked Late'
+                          : `Currently marked ${activeDesktopDay.status.replace('_', ' ').toLowerCase()}`}
+                    </p>
+                  </div>
+
+                  {/* Change To Pills */}
+                  <div>
+                    <p className="text-xs font-semibold text-foreground mb-2">Change to</p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {markOptions.map((opt) => {
+                        const active = desktopCorrectionStatus === opt.code;
+                        return (
+                          <button
+                            key={opt.code}
+                            type="button"
+                            onClick={() => setDesktopCorrectionStatus(opt.code)}
+                            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${
+                              active
+                                ? opt.activeClass
+                                : 'bg-white/80 text-slate-600 hover:bg-white border border-slate-200/80 dark:border-white/10 dark:bg-slate-800/70 dark:text-slate-300'
+                            }`}
+                          >
+                            {opt.fullLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Note Input */}
+                  <div>
+                    <label className="block text-xs font-semibold text-foreground mb-1.5">
+                      Note (optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={desktopCorrectionNote}
+                      onChange={(e) => setDesktopCorrectionNote(e.target.value)}
+                      placeholder="Add a note..."
+                      className="w-full rounded-xl border border-slate-200/80 bg-white/85 px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-[#3832B8]/30 dark:border-white/10 dark:bg-slate-800/80"
+                    />
+                  </div>
+
+                  {/* Pay Days Counted Bar */}
+                  <div className="flex items-center justify-between rounded-xl bg-[#EEF2FF] px-3.5 py-2.5 text-xs dark:bg-indigo-950/50">
+                    <span className="font-medium text-foreground">Pay days counted</span>
+                    <span className="font-bold text-[#3832B8] dark:text-indigo-300">
+                      {desktopPayDays} of {calendarDays.length}
+                    </span>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Bottom Actions */}
+            <div className="grid grid-cols-2 gap-2.5 pt-5">
+              <button
+                type="button"
+                onClick={() => activeDesktopDay && selectDesktopDay(activeDesktopDay)}
+                className="rounded-full bg-white/90 border border-slate-200/80 py-2.5 px-4 text-xs font-semibold text-foreground hover:bg-white transition dark:bg-slate-800/80 dark:border-white/10"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={savingCorrection || !activeDesktopDay}
+                onClick={handleSaveDesktopCorrection}
+                className="rounded-full bg-[#3832B8] py-2.5 px-4 text-xs font-semibold text-white shadow-[0_8px_20px_-4px_rgba(56,50,184,0.5)] transition hover:bg-[#2E279D] active:scale-[0.98] disabled:opacity-60"
+              >
+                {savingCorrection ? 'Saving...' : 'Save correction'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Attendance History View (Untouched) */}
+      <div className="lg:hidden space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -1496,6 +1940,7 @@ export const AdminAttendancePage: React.FC = () => {
           </div>
         )}
       </div>
+      </>
     );
   }
 
@@ -1509,44 +1954,118 @@ export const AdminAttendancePage: React.FC = () => {
     },
     { P: 0, L: 0, LV: 0, A: 0 },
   );
-  const markOptions: {
-    code: 'P' | 'L' | 'LV' | 'A';
-    activeClass: string;
-  }[] = [
-    {
-      code: 'P',
-      activeClass:
-        'bg-emerald-100 text-emerald-800 ring-1 ring-emerald-400/60 dark:bg-emerald-900/60 dark:text-emerald-200',
-    },
-    {
-      code: 'L',
-      activeClass:
-        'bg-amber-100 text-amber-800 ring-1 ring-amber-400/60 dark:bg-amber-900/60 dark:text-amber-200',
-    },
-    {
-      code: 'LV',
-      activeClass:
-        'bg-indigo-100 text-indigo-800 ring-1 ring-indigo-400/60 dark:bg-indigo-900/60 dark:text-indigo-200',
-    },
-    {
-      code: 'A',
-      activeClass:
-        'bg-rose-100 text-rose-800 ring-1 ring-rose-400/60 dark:bg-rose-900/60 dark:text-rose-200',
-    },
-  ];
+  const totalMarkedAll = markCounts.P + markCounts.L + markCounts.LV + markCounts.A;
+  const unmarkedAllCount = Math.max(0, employees.length - totalMarkedAll);
+  const markedPercentAll =
+    employees.length > 0 ? Math.min(100, Math.round((totalMarkedAll / employees.length) * 100)) : 0;
+
+  const desktopFilteredEmployees = filteredEmployees.filter((emp) => {
+    const isMarked = !!draftMarks[emp.id];
+    if (desktopTab === 'UNMARKED') return !isMarked;
+    if (desktopTab === 'MARKED') return isMarked;
+    return true;
+  });
+
+  const handleMarkUnmarkedAsPresent = () => {
+    setDraftMarks((prev) => {
+      const next = { ...prev };
+      for (const emp of filteredEmployees) {
+        if (!next[emp.id]) {
+          next[emp.id] = 'P';
+        }
+      }
+      return next;
+    });
+  };
 
   return (
-    <div className="space-y-3.5">
-      {/* Header */}
-      <div className="px-0.5">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Mark Attendance</h1>
-        <p className="mt-0.5 text-xs sm:text-sm text-muted-foreground">
-          Select a date, branch, and department
-        </p>
+    <div className="space-y-3.5 lg:space-y-4">
+      {/* Header (+ Desktop Search Pill) */}
+      <div className="px-0.5 lg:flex lg:items-center lg:justify-between lg:gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Mark Attendance</h1>
+          <p className="mt-0.5 text-xs sm:text-sm text-muted-foreground">
+            Select a date, branch, and department
+          </p>
+        </div>
+
+        {/* Desktop Search Pill */}
+        <div className="hidden lg:block relative w-64">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search staff"
+            className="liquid-glass w-full rounded-full py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-[#3832B8]/30"
+          />
+        </div>
       </div>
 
-      {/* Date Switcher & Department Filter (2-column side by side, auto-adapts on ultra-narrow / xlarge font) */}
-      <div className="grid grid-cols-2 adaptive-grid-2 gap-2">
+      {/* Desktop Filter Pills Row (Image 4) */}
+      <div className="hidden lg:flex lg:flex-wrap lg:items-center lg:gap-2.5">
+        <div className="liquid-glass flex items-center justify-between gap-2 rounded-full px-3 py-2">
+          <button
+            type="button"
+            onClick={() => shiftDate(-1)}
+            aria-label="Previous day"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setCalendarOpen(true)}
+            className="cursor-pointer px-1 text-center text-sm font-semibold text-foreground"
+          >
+            {formatDisplayDate(selectedDate)}
+          </button>
+          <button
+            type="button"
+            onClick={() => shiftDate(1)}
+            aria-label="Next day"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <div className="relative">
+          <select
+            value={deptFilter}
+            onChange={(e) => setDeptFilter(e.target.value)}
+            aria-label="Filter by department"
+            className="liquid-glass appearance-none rounded-full px-4 py-2.5 pr-9 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-[#3832B8]/30"
+          >
+            <option value="">All Departments</option>
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        </div>
+
+        <div className="relative">
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter by status"
+            className="liquid-glass appearance-none rounded-full px-4 py-2.5 pr-9 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-[#3832B8]/30"
+          >
+            <option value="">All Statuses</option>
+            <option value="UNMARKED">Not Yet Entered</option>
+            <option value="PRESENT">Present</option>
+            <option value="ABSENT">Absent</option>
+            <option value="HALF_DAY">Half Day</option>
+            <option value="LEAVE">Leave</option>
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        </div>
+      </div>
+
+      {/* Mobile Date Switcher & Department Filter (Mobile Only — Image 5) */}
+      <div className="grid grid-cols-2 adaptive-grid-2 gap-2 lg:hidden">
         <div className="liquid-glass flex min-w-0 items-center justify-between rounded-full px-2 py-2">
           <button
             type="button"
@@ -1593,8 +2112,8 @@ export const AdminAttendancePage: React.FC = () => {
         </div>
       </div>
 
-      {/* Search & Status Filter */}
-      <div className="grid grid-cols-2 adaptive-grid-2 gap-2">
+      {/* Mobile Search & Status Filter (Mobile Only — Image 5) */}
+      <div className="grid grid-cols-2 adaptive-grid-2 gap-2 lg:hidden">
         <div className="relative min-w-0">
           <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <input
@@ -1623,8 +2142,8 @@ export const AdminAttendancePage: React.FC = () => {
         </div>
       </div>
 
-      {/* Clickable Filter Legend Pills + Count */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 pt-0.5">
+      {/* Mobile Clickable Filter Legend Pills + Count (Mobile Only — Image 5) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 pt-0.5 lg:hidden">
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {[
             {
@@ -1676,8 +2195,8 @@ export const AdminAttendancePage: React.FC = () => {
         </span>
       </div>
 
-      {/* Employee Attendance List */}
-      <div className="space-y-2.5">
+      {/* Mobile Employee Attendance List (Mobile Only — Image 5) */}
+      <div className="space-y-2.5 lg:hidden">
         {filteredEmployees.length === 0 ? (
           <div className="liquid-glass rounded-2xl p-6 text-center text-sm text-muted-foreground">
             No employees found for the selected filters.
@@ -1743,8 +2262,8 @@ export const AdminAttendancePage: React.FC = () => {
         )}
       </div>
 
-      {/* Bottom Summary & Save Attendance Bar */}
-      <div className="flex items-center justify-between gap-3 pt-2">
+      {/* Mobile Bottom Summary & Save Attendance Bar (Mobile Only — Image 5) */}
+      <div className="flex items-center justify-between gap-3 pt-2 lg:hidden">
         <p className="text-xs sm:text-sm font-medium text-muted-foreground">
           {markedCount} of {filteredEmployees.length} marked
         </p>
@@ -1756,6 +2275,196 @@ export const AdminAttendancePage: React.FC = () => {
         >
           {savingBulk ? 'Saving...' : 'Save attendance'}
         </button>
+      </div>
+
+      {/* Desktop 2-Column Table & Sticky Summary (Desktop Only — Image 4) */}
+      <div className="hidden lg:grid lg:grid-cols-12 lg:gap-5 lg:items-start">
+        {/* Left Table Panel */}
+        <div className="lg:col-span-8 liquid-glass rounded-3xl p-5">
+          {/* Filter Tabs */}
+          <div className="flex items-center gap-2 pb-4 border-b border-black/5 dark:border-white/10">
+            {[
+              { id: 'ALL' as const, label: `All ${employees.length}` },
+              { id: 'UNMARKED' as const, label: `Unmarked ${unmarkedAllCount}` },
+              { id: 'MARKED' as const, label: `Marked ${totalMarkedAll}` },
+            ].map((tab) => {
+              const active = desktopTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setDesktopTab(tab.id)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                    active
+                      ? 'bg-[#3832B8] text-white shadow-sm'
+                      : 'bg-white/70 text-slate-600 hover:bg-white dark:bg-slate-800/70 dark:text-slate-300'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Table */}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-black/5 dark:border-white/10 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <th className="py-3 pr-3">STAFF</th>
+                  <th className="py-3 px-3">DEPARTMENT</th>
+                  <th className="py-3 px-3">STATUS</th>
+                  <th className="py-3 pl-3">NOTE</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-black/5 dark:divide-white/10">
+                {desktopFilteredEmployees.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
+                      No employees found for the selected filters.
+                    </td>
+                  </tr>
+                ) : (
+                  desktopFilteredEmployees.map((emp) => {
+                    const selected = draftMarks[emp.id];
+                    const att = attByEmp.get(emp.id);
+                    return (
+                      <tr
+                        key={emp.id}
+                        className="hover:bg-white/40 dark:hover:bg-white/5 transition-colors"
+                      >
+                        <td className="py-2.5 pr-3">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedEmp(emp)}
+                            className="flex items-center gap-3 text-left group"
+                          >
+                            <StaffAvatar
+                              name={emp.fullName}
+                              photoUrl={emp.profilePhotoUrl}
+                              sizeClass="h-9 w-9 text-xs"
+                            />
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-foreground group-hover:text-[#3832B8] transition-colors truncate max-w-[160px]">
+                                {emp.fullName}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {emp.employeeCode || emp.designation}
+                              </p>
+                            </div>
+                          </button>
+                        </td>
+
+                        <td className="py-2.5 px-3 text-xs text-muted-foreground whitespace-nowrap">
+                          {emp.department?.name || emp.designation || '—'}
+                        </td>
+
+                        <td className="py-2.5 px-3">
+                          <div className="flex items-center gap-1.5">
+                            {markOptions.map((opt) => {
+                              const isSelected = selected === opt.code;
+                              const showPendingDot =
+                                opt.code === 'LV' && pendingLeaveEmpIds.includes(emp.id);
+                              return (
+                                <button
+                                  key={opt.code}
+                                  type="button"
+                                  title={showPendingDot ? 'Pending leave request' : undefined}
+                                  onClick={() =>
+                                    setDraftMarks((prev) => ({ ...prev, [emp.id]: opt.code }))
+                                  }
+                                  className={`relative rounded-full px-3 py-1 text-xs font-semibold transition-all whitespace-nowrap ${
+                                    isSelected
+                                      ? opt.activeClass
+                                      : 'bg-white/70 text-slate-600 hover:bg-white border border-slate-200/70 dark:border-white/10 dark:bg-slate-800/70 dark:text-slate-300'
+                                  }`}
+                                >
+                                  {opt.fullLabel}
+                                  {showPendingDot && (
+                                    <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#2563EB] ring-2 ring-white dark:ring-slate-900" />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </td>
+
+                        <td className="py-2.5 pl-3">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedEmp(emp)}
+                            className={`text-xs truncate max-w-[140px] block text-left hover:underline ${
+                              att?.remarks
+                                ? 'text-foreground font-medium'
+                                : 'text-muted-foreground'
+                            }`}
+                          >
+                            {att?.remarks || 'Add note'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Right Sticky Summary Panel */}
+        <div className="lg:col-span-4 liquid-glass rounded-3xl p-5 lg:sticky lg:top-5 flex flex-col justify-between gap-6">
+          <div>
+            <h2 className="text-base font-bold text-foreground">Today&apos;s summary</h2>
+            <p className="mt-2 text-2xl font-bold text-foreground">
+              {totalMarkedAll} of {employees.length}
+            </p>
+            <p className="text-xs text-muted-foreground">staff marked</p>
+
+            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
+              <div
+                className="h-full rounded-full bg-[#3832B8] transition-all duration-500"
+                style={{ width: `${markedPercentAll}%` }}
+              />
+            </div>
+
+            <div className="mt-5 space-y-3">
+              {[
+                { label: 'Present', count: markCounts.P, dot: 'bg-emerald-600' },
+                { label: 'Late', count: markCounts.L, dot: 'bg-amber-600' },
+                { label: 'Leave', count: markCounts.LV, dot: 'bg-indigo-600' },
+                { label: 'Absent', count: markCounts.A, dot: 'bg-rose-600' },
+                { label: 'Unmarked', count: unmarkedAllCount, dot: 'bg-slate-400' },
+              ].map((row) => (
+                <div key={row.label} className="flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2 text-foreground font-medium">
+                    <span className={`h-2 w-2 rounded-full ${row.dot}`} />
+                    <span>{row.label}</span>
+                  </div>
+                  <span className="font-bold text-foreground">{row.count}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2.5 pt-2">
+            <button
+              type="button"
+              onClick={handleMarkUnmarkedAsPresent}
+              className="w-full rounded-full bg-white/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-white/10 py-2.5 px-4 text-xs font-semibold text-[#3832B8] dark:text-indigo-300 shadow-sm transition hover:bg-white active:scale-[0.99]"
+            >
+              Mark unmarked as present
+            </button>
+
+            <button
+              type="button"
+              disabled={savingBulk}
+              onClick={handleSaveAll}
+              className="w-full rounded-full bg-[#3832B8] py-2.5 px-4 text-sm font-semibold text-white shadow-[0_8px_20px_-4px_rgba(56,50,184,0.5)] transition-all hover:bg-[#2E279D] active:scale-[0.98] disabled:opacity-60"
+            >
+              {savingBulk ? 'Saving...' : 'Save attendance'}
+            </button>
+          </div>
+        </div>
       </div>
 
       <GlassDatePicker
