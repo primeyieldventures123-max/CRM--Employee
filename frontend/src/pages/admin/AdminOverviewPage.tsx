@@ -55,7 +55,10 @@ export const AdminOverviewPage: React.FC = () => {
   const lateCount = s.lateArrivalsToday ?? 0;
   const onLeaveCount = s.onLeaveToday ?? 0;
   const absentCount = s.absentToday ?? 0;
-  const markedCount = Math.min(totalEmp, presentCount + absentCount + onLeaveCount + (s.halfDaysToday ?? 0));
+  const markedCount = Math.min(
+    totalEmp,
+    s.markedToday ?? presentCount + absentCount + onLeaveCount + (s.halfDaysToday ?? 0),
+  );
   const unmarkedCount = Math.max(0, (s.totalEmployees ?? 0) - markedCount);
   const markedPct = Math.round((markedCount / totalEmp) * 100);
 
