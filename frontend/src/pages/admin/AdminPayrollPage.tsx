@@ -8,6 +8,7 @@ export const AdminPayrollPage: React.FC = () => {
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
   const [payrolls, setPayrolls] = useState<any[]>([]);
+  const [selectedPayroll, setSelectedPayroll] = useState<any>(null);
   const [payModal, setPayModal] = useState<any>(null);
   const [payAmount, setPayAmount] = useState('');
   const [payMode, setPayMode] = useState('BANK_TRANSFER');
@@ -15,6 +16,9 @@ export const AdminPayrollPage: React.FC = () => {
   const load = async () => {
     const res = await api.get('/payroll', { params: { month, year } });
     setPayrolls(res.data);
+    if (res.data.length > 0 && !selectedPayroll) {
+      setSelectedPayroll(res.data[0]);
+    }
   };
 
   useEffect(() => {
@@ -74,6 +78,133 @@ export const AdminPayrollPage: React.FC = () => {
         </Button>
       </div>
 
+      {/* Desktop-Only Payslip Preview */}
+      {selectedPayroll && (
+        <div className="hidden lg:grid lg:grid-cols-12 lg:gap-5">
+          <Card className="col-span-8 p-6 space-y-5">
+            <div className="flex items-start justify-between border-b border-border pb-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#3B28CC] text-base font-bold text-white">
+                  S
+                </div>
+                <div>
+                  <h3 className="text-base font-bold">Sangamam Supermarket</h3>
+                  <p className="text-xs text-muted-foreground">
+                    123 Market Street, Chennai, Tamil Nadu
+                  </p>
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="text-xs font-bold uppercase text-[#3B28CC]">Salary Slip</p>
+                <p className="text-lg font-bold">
+                  {new Date(selectedPayroll.year, selectedPayroll.month - 1).toLocaleString('en-IN', {
+                    month: 'long',
+                    year: 'numeric',
+                  })}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-4 rounded-xl bg-muted/60 p-4 text-xs">
+              <div>
+                <p className="text-muted-foreground">Employee name</p>
+                <p className="font-semibold text-sm">{selectedPayroll.employee?.fullName}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Employee ID</p>
+                <p className="font-semibold text-sm">{selectedPayroll.employee?.employeeCode}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Department</p>
+                <p className="font-semibold text-sm">{selectedPayroll.employee?.department?.name}</p>
+              </div>
+            </div>
+
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between py-1 border-b border-border">
+                <span>Base monthly salary</span>
+                <span className="font-medium">{formatINR(selectedPayroll.baseSalary)}</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-border">
+                <span>Total earnings</span>
+                <span className="font-medium">{formatINR(selectedPayroll.totalEarnings)}</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-border">
+                <span>Total deductions</span>
+                <span className="font-medium text-rose-600">- {formatINR(selectedPayroll.totalDeductions)}</span>
+              </div>
+              <div className="flex justify-between rounded-lg bg-muted/60 px-3 py-2 font-bold">
+                <span>Net salary</span>
+                <span>{formatINR(selectedPayroll.netSalary)}</span>
+              </div>
+              <div className="flex justify-between py-1 text-xs text-muted-foreground">
+                <span>Less: advance payments</span>
+                <span>- {formatINR(selectedPayroll.totalAdvances)}</span>
+              </div>
+              <div className="flex justify-between py-1 text-xs text-muted-foreground">
+                <span>Less: salary already paid</span>
+                <span>- {formatINR(selectedPayroll.totalPaid)}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl bg-gradient-to-r from-[#3B28CC] to-[#263B70] p-4 text-white">
+              <div>
+                <p className="text-sm font-bold">Remaining payable balance</p>
+                <p className="text-xs text-white/80">Net salary - advances - salary already paid</p>
+              </div>
+              <p className="text-2xl font-bold">{formatINR(selectedPayroll.remainingAmount)}</p>
+            </div>
+          </Card>
+
+          <div className="col-span-4 space-y-4">
+            <Card className="p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="font-bold">{selectedPayroll.employee?.fullName}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {selectedPayroll.employee?.designation} • {selectedPayroll.employee?.employeeCode}
+                  </p>
+                </div>
+                <Badge variant={selectedPayroll.status === 'PAID' ? 'success' : 'warning'}>
+                  {selectedPayroll.status}
+                </Badge>
+              </div>
+              <div className="grid grid-cols-3 gap-2 border-t border-border pt-3 text-xs">
+                <div>
+                  <p className="text-muted-foreground">Net</p>
+                  <p className="font-bold">{formatINR(selectedPayroll.netSalary)}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Advance</p>
+                  <p className="font-bold text-orange-600">{formatINR(selectedPayroll.totalAdvances)}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Pending</p>
+                  <p className="font-bold">{formatINR(selectedPayroll.remainingAmount)}</p>
+                </div>
+              </div>
+              <div className="flex gap-2 pt-2">
+                <Button size="sm" variant="outline" className="flex-1" onClick={() => downloadSlip(selectedPayroll.id)}>
+                  <Download className="h-3.5 w-3.5" /> PDF
+                </Button>
+                {Number(selectedPayroll.remainingAmount) > 0 && (
+                  <Button
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => {
+                      setPayModal(selectedPayroll);
+                      setPayAmount(String(selectedPayroll.remainingAmount));
+                    }}
+                  >
+                    Mark as paid
+                  </Button>
+                )}
+              </div>
+            </Card>
+          </div>
+        </div>
+      )}
+
       <Card className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground">
@@ -97,7 +228,11 @@ export const AdminPayrollPage: React.FC = () => {
               </tr>
             ) : (
               payrolls.map((p) => (
-                <tr key={p.id}>
+                <tr
+                  key={p.id}
+                  onClick={() => setSelectedPayroll(p)}
+                  className="cursor-pointer hover:bg-muted/40"
+                >
                   <td className="p-3">
                     <p className="font-medium">{p.employee?.fullName}</p>
                     <p className="text-xs text-muted-foreground">{p.employee?.employeeCode}</p>
