@@ -60,7 +60,121 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-background p-4 safe-pt safe-pb">
+    <>
+      {/* ==================== DESKTOP VIEW (lg+) ==================== */}
+      <div className="relative hidden lg:flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#F9FAFB] p-6">
+        <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-emerald-200/40 blur-3xl" />
+        <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-rose-200/40 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-32 -left-32 h-96 w-96 rounded-full bg-amber-200/40 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-32 -right-32 h-96 w-96 rounded-full bg-indigo-200/40 blur-3xl" />
+
+        <div className="relative z-10 flex w-full max-w-sm flex-col items-center space-y-6">
+          <div className="flex flex-col items-center text-center">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#3B28CC] text-xl font-bold text-white shadow-md">
+              S
+            </div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              Sangamam Supermarket
+            </h1>
+            <p className="mt-0.5 text-xs text-slate-500">Staff Management</p>
+          </div>
+
+          <Card className="w-full rounded-2xl p-6 shadow-lg border-slate-200/80">
+            {error && (
+              <div className="mb-4 flex items-center gap-2 rounded-lg bg-rose-50 p-3 text-xs text-rose-700">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Admin email
+                </label>
+                <div className="relative">
+                  <Mail className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                  <input
+                    type="email"
+                    {...register('email')}
+                    placeholder="rahmathullah@gmail.com"
+                    className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#3B28CC]/30"
+                  />
+                </div>
+                {errors.email && (
+                  <p className="mt-1 text-xs text-rose-600">{errors.email.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Password
+                </label>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    {...register('password')}
+                    placeholder="••••••••"
+                    className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-9 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#3B28CC]/30"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+                {errors.password && (
+                  <p className="mt-1 text-xs text-rose-600">{errors.password.message}</p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between text-xs">
+                <label className="flex items-center gap-2 text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={rememberDevice}
+                    onChange={(e) => setRememberDevice(e.target.checked)}
+                    className="rounded border-slate-300"
+                  />
+                  Remember this device
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setForgotOpen(true)}
+                  className="font-medium text-[#3B28CC] hover:underline"
+                >
+                  Forgot password?
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full rounded-full bg-[#3B28CC] py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#2F1FA8] disabled:opacity-50"
+              >
+                {isSubmitting ? 'Signing in...' : 'Sign in'}
+              </button>
+            </form>
+          </Card>
+
+          <Card className="w-full rounded-2xl p-4 text-center shadow-sm border-slate-200/80">
+            <p className="text-[11px] text-slate-400">A product of</p>
+            <p className="mt-0.5 text-xs font-semibold tracking-[0.25em] text-amber-700">
+              SKILLENNIUM
+            </p>
+            <p className="mt-2 text-[11px] text-slate-400">Powered by</p>
+            <p className="mt-0.5 text-xs font-bold tracking-wider text-amber-800">
+              PRIMEYIELD
+            </p>
+          </Card>
+        </div>
+      </div>
+
+      {/* ==================== MOBILE VIEW (<1024px, UNCHANGED) ==================== */}
+      <div className="lg:hidden flex min-h-dvh items-center justify-center bg-background p-4 safe-pt safe-pb">
       <Card className="w-full max-w-md p-5 sm:p-8">
         <div className="mb-6 flex flex-col items-center text-center">
           <img
@@ -188,5 +302,6 @@ export const LoginPage: React.FC = () => {
         </form>
       </Modal>
     </div>
+    </>
   );
 };
