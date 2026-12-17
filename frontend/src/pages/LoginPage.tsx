@@ -31,8 +31,14 @@ export const LoginPage: React.FC = () => {
     register,
     handleSubmit,
     setValue,
+    watch,
     formState: { errors, isSubmitting },
-  } = useForm<LoginForm>({ resolver: zodResolver(loginSchema) });
+  } = useForm<LoginForm>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { email: '', password: '' },
+  });
+  const emailVal = watch('email');
+  const passwordVal = watch('password');
 
   const onSubmit = async (data: LoginForm) => {
     setError('');
@@ -96,7 +102,8 @@ export const LoginPage: React.FC = () => {
                   <Mail className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                   <input
                     type="email"
-                    {...register('email')}
+                    value={emailVal}
+                    onChange={(e) => setValue('email', e.target.value, { shouldValidate: true })}
                     placeholder="rahmathullah@gmail.com"
                     className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#3B28CC]/30"
                   />
@@ -114,7 +121,8 @@ export const LoginPage: React.FC = () => {
                   <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                   <input
                     type={showPassword ? 'text' : 'password'}
-                    {...register('password')}
+                    value={passwordVal}
+                    onChange={(e) => setValue('password', e.target.value, { shouldValidate: true })}
                     placeholder="••••••••"
                     className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-9 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#3B28CC]/30"
                   />
