@@ -6,3 +6,4 @@ dist/
 .DS_Store
 a-run.md
 backend/uploads/
+release/
