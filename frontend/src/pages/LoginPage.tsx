@@ -68,24 +68,26 @@ export const LoginPage: React.FC = () => {
   return (
     <>
       {/* ==================== DESKTOP VIEW (lg+) ==================== */}
-      <div className="relative hidden lg:flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#F9FAFB] p-6">
+      <div className="relative hidden lg:flex h-dvh flex-col items-center justify-center overflow-hidden bg-[#F9FAFB] p-4">
         <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-emerald-200/40 blur-3xl" />
         <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-rose-200/40 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-32 -left-32 h-96 w-96 rounded-full bg-amber-200/40 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-32 -right-32 h-96 w-96 rounded-full bg-indigo-200/40 blur-3xl" />
 
-        <div className="relative z-10 flex w-full max-w-sm flex-col items-center space-y-6">
+        <div className="relative z-10 flex w-full max-w-[340px] flex-col items-center space-y-3.5">
           <div className="flex flex-col items-center text-center">
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#3B28CC] text-xl font-bold text-white shadow-md">
-              S
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            <img
+              src="/Sangamam-logo.png"
+              alt="Sangamam Supermarket"
+              className="mb-2 h-14 w-14 rounded-2xl border border-white/80 bg-white object-contain p-1 shadow-md"
+            />
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">
               Sangamam Supermarket
             </h1>
             <p className="mt-0.5 text-xs text-slate-500">Staff Management</p>
           </div>
 
-          <Card className="w-full rounded-2xl p-6 shadow-lg border-slate-200/80">
+          <Card className="w-full rounded-2xl p-5 shadow-lg border-slate-200/80">
             {error && (
               <div className="mb-4 flex items-center gap-2 rounded-lg bg-rose-50 p-3 text-xs text-rose-700">
                 <AlertCircle className="h-4 w-4 shrink-0" />
@@ -168,21 +170,25 @@ export const LoginPage: React.FC = () => {
             </form>
           </Card>
 
-          <Card className="w-full rounded-2xl p-4 text-center shadow-sm border-slate-200/80">
-            <p className="text-[11px] text-slate-400">A product of</p>
-            <p className="mt-0.5 text-xs font-semibold tracking-[0.25em] text-amber-700">
-              SKILLENNIUM
-            </p>
-            <p className="mt-2 text-[11px] text-slate-400">Powered by</p>
-            <p className="mt-0.5 text-xs font-bold tracking-wider text-amber-800">
-              PRIMEYIELD
-            </p>
+          <Card className="w-full rounded-2xl p-3.5 text-center shadow-sm border-slate-200/80 flex flex-col items-center">
+            <p className="text-[11px] font-medium text-slate-500">A product of</p>
+            <img
+              src="/s-logo17.png"
+              alt="Skillennium"
+              className="mt-1 h-5 w-auto object-contain"
+            />
+            <p className="mt-2 text-[11px] font-medium text-slate-500">Powered by</p>
+            <img
+              src="/Primeyield-logo.PNG"
+              alt="Primeyield Ventures Private Limited"
+              className="mt-1 h-12 w-auto object-contain rounded-lg"
+            />
           </Card>
         </div>
       </div>
 
-      {/* ==================== MOBILE VIEW (<1024px, UNCHANGED) ==================== */}
-      <div className="lg:hidden flex min-h-dvh items-center justify-center bg-background p-4 safe-pt safe-pb">
+      {/* ==================== MOBILE VIEW (<1024px) ==================== */}
+      <div className="lg:hidden flex min-h-dvh flex-col items-center justify-center gap-4 bg-background p-4 safe-pt safe-pb">
       <Card className="w-full max-w-md p-5 sm:p-8">
         <div className="mb-6 flex flex-col items-center text-center">
           <img
@@ -284,6 +290,21 @@ export const LoginPage: React.FC = () => {
           </div>
           <p className="mt-0.5">rahmathullah@gmail.com / rahmathullah@123</p>
         </button>
+      </Card>
+
+      <Card className="w-full max-w-md rounded-2xl p-4 text-center shadow-sm border-slate-200/80 flex flex-col items-center">
+        <p className="text-xs font-medium text-slate-500">A product of</p>
+        <img
+          src="/s-logo17.png"
+          alt="Skillennium"
+          className="mt-1.5 h-6 w-auto object-contain"
+        />
+        <p className="mt-3 text-xs font-medium text-slate-500">Powered by</p>
+        <img
+          src="/Primeyield-logo.PNG"
+          alt="Primeyield Ventures Private Limited"
+          className="mt-1.5 h-16 w-auto object-contain rounded-lg"
+        />
       </Card>
 
       <Modal open={forgotOpen} onClose={() => setForgotOpen(false)} title="Reset Admin Password">
