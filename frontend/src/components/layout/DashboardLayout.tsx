@@ -12,6 +12,7 @@ import {
   // Moon,
   Settings,
   // Sun,
+  User,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -263,6 +264,17 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
                 </Link>
               );
             })}
+            <Link
+              to="/admin/settings"
+              className={`flex items-center gap-3 rounded-full px-4 py-2.5 text-sm font-medium transition-all ${
+                location.pathname === '/admin/settings' || location.pathname === '/admin/profile'
+                  ? 'bg-[#3832B8] text-white shadow-[0_8px_18px_-4px_rgba(56,50,184,0.45)]'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/10 hover:text-foreground'
+              }`}
+            >
+              <User className="h-4 w-4 shrink-0" />
+              <span>My profile</span>
+            </Link>
           </nav>
         </div>
 
@@ -660,16 +672,8 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
 
       {/* Main Content */}
       <main
-        className="mx-auto w-full max-w-5xl flex-1 px-3 pt-4 sm:px-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:max-w-none lg:min-w-0 lg:px-0 lg:pr-16 lg:pt-1 lg:pb-6"
+        className="mx-auto w-full max-w-5xl flex-1 px-3 pt-4 sm:px-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:max-w-none lg:min-w-0 lg:px-0 lg:pt-1 lg:pb-6"
       >
-        <button
-          type="button"
-          onClick={() => navigate('/admin/settings')}
-          title="My Profile & Settings"
-          className="hidden lg:flex fixed right-6 top-5 z-40 h-9 w-9 items-center justify-center rounded-full border border-border bg-card text-sm font-bold shadow-sm hover:bg-muted"
-        >
-          {user?.fullName?.charAt(0)?.toUpperCase() || 'A'}
-        </button>
         {children}
       </main>
 
