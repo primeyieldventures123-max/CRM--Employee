@@ -958,6 +958,13 @@ export const AdminLeavesPage: React.FC = () => {
                           <p className="truncate text-[11px] text-muted-foreground">
                             {item.employee?.department?.name || item.employee?.designation}
                           </p>
+                          {(item.leaveType?.name || item.reason) && (
+                            <p className="truncate text-[11px] text-foreground/80 mt-0.5" title={item.reason || ''}>
+                              {item.leaveType?.name ? `${item.leaveType.name}` : ''}
+                              {item.leaveType?.name && item.reason ? ' · ' : ''}
+                              {item.reason || ''}
+                            </p>
+                          )}
                         </div>
                       </div>
                       <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadge}`}>
