@@ -99,4 +99,45 @@ export class AttendanceController {
   ) {
     return this.attendanceService.correctAttendance(id, user.id, body);
   }
+
+  @Get('weekly-off-swaps')
+  getWeeklyOffSwaps(
+    @Query('employeeId') employeeId?: string,
+    @Query('status') status?: string,
+  ) {
+    return this.attendanceService.getWeeklyOffSwaps({ employeeId, status });
+  }
+
+  @Post('weekly-off-swaps')
+  createWeeklyOffSwap(
+    @Body()
+    body: {
+      employeeId: string;
+      originalOffDate: string;
+      replacementOffDate: string;
+      exchangeEmployeeId?: string;
+      exchangeWorkingDate?: string;
+      reason?: string;
+    },
+  ) {
+    return this.attendanceService.createWeeklyOffSwap(body);
+  }
+
+  @Patch('weekly-off-swaps/:id/approve')
+  approveWeeklyOffSwap(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.attendanceService.approveWeeklyOffSwap(id, user.id);
+  }
+
+  @Patch('weekly-off-swaps/:id/reject')
+  rejectWeeklyOffSwap(@Param('id') id: string) {
+    return this.attendanceService.rejectWeeklyOffSwap(id);
+  }
+
+  @Patch('weekly-off-swaps/:id/cancel')
+  cancelWeeklyOffSwap(@Param('id') id: string) {
+    return this.attendanceService.cancelWeeklyOffSwap(id);
+  }
 }

@@ -404,4 +404,149 @@ export class AttendanceService {
 
     return calendar;
   }
+
+  private getWeekStart(date: Date): Date {
+    const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+    const day = d.getUTCDay();
+    d.setUTCDate(d.getUTCDate() - day);
+    return d;
+  }
+
+  async getWeeklyOffSwaps(filters: { employeeId?: string; status?: string }) {
+    const where: any = {};
+    if (filters.employeeId) where.employeeId = filters.employeeId;
+    if (filters.status) where.status = filters.status;
+    return this.prisma.weeklyOffSwap.findMany({
+      where,
+      include: {
+        employee: { select: { id: true, fullName: true, employeeCode: true, weeklyOffDays: true } },
+        exchangeEmployee: { select: { id: true, fullName: true, employeeCode: true, weeklyOffDays: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async createWeeklyOffSwap(data: {
+    employeeId: string;
+    originalOffDate: string;
+    replacementOffDate: string;
+    exchangeEmployeeId?: string;
+    exchangeWorkingDate?: string;
+    reason?: string;
+  }) {
+    const origDate = new Date(data.originalOffDate);
+    const replDate = new Date(data.replacementOffDate);
+    if (isNaN(origDate.getTime()) || isNaN(replDate.getTime())) {
+      throw new BadRequestException('Invalid date format');
+    }
+    const weekStartDate = this.getWeekStart(origDate);
+
+    const existing = await this.prisma.weeklyOffSwap.findFirst({
+      where: {
+        employeeId: data.employeeId,
+        weekStartDate,
+        status: { in: ['PENDING', 'APPROVED'] },
+      },
+    });
+    if (existing) {
+      throw new BadRequestException('A weekly off swap already exists for this employee in this week');
+    }
+
+    return this.prisma.weeklyOffSwap.create({
+      data: {
+        employeeId: data.employeeId,
+        originalOffDate: origDate,
+        replacementOffDate: replDate,
+        exchangeEmployeeId: data.exchangeEmployeeId || null,
+        exchangeWorkingDate: data.exchangeWorkingDate ? new Date(data.exchangeWorkingDate) : null,
+        weekStartDate,
+        reason: data.reason || null,
+        status: 'PENDING',
+      },
+      include: {
+        employee: { select: { id: true, fullName: true, employeeCode: true, weeklyOffDays: true } },
+        exchangeEmployee: { select: { id: true, fullName: true, employeeCode: true, weeklyOffDays: true } },
+      },
+    });
+  }
+
+  async approveWeeklyOffSwap(id: string, adminId: string) {
+    const swap = await this.prisma.weeklyOffSwap.findUnique({ where: { id } });
+    if (!swap) throw new NotFoundException('Weekly off swap not found');
+    if (swap.status !== 'PENDING') {
+      throw new BadRequestException(`Cannot approve swap in ${swap.status} status`);
+    }
+
+    // 1. Mark replacementOffDate as WEEKLY_OFF with remark
+    await this.prisma.attendance.upsert({
+      where: { employeeId_date: { employeeId: swap.employeeId, date: swap.replacementOffDate } },
+      update: { status: AttendanceStatus.WEEKLY_OFF, remarks: 'Swapped Weekly Off' },
+      create: {
+        employeeId: swap.employeeId,
+        date: swap.replacementOffDate,
+        status: AttendanceStatus.WEEKLY_OFF,
+        remarks: 'Swapped Weekly Off',
+      },
+    });
+
+    // 2. Remove originalOffDate WEEKLY_OFF if it was marked as WEEKLY_OFF
+    await this.prisma.attendance.deleteMany({
+      where: {
+        employeeId: swap.employeeId,
+        date: swap.originalOffDate,
+        status: AttendanceStatus.WEEKLY_OFF,
+      },
+    });
+
+    // 3. If exchangeEmployeeId & exchangeWorkingDate are set, mark exchange employee's working day
+    if (swap.exchangeEmployeeId && swap.exchangeWorkingDate) {
+      await this.prisma.attendance.deleteMany({
+        where: {
+          employeeId: swap.exchangeEmployeeId,
+          date: swap.exchangeWorkingDate,
+          status: AttendanceStatus.WEEKLY_OFF,
+        },
+      });
+    }
+
+    return this.prisma.weeklyOffSwap.update({
+      where: { id },
+      data: { status: 'APPROVED', approvedById: adminId },
+      include: {
+        employee: { select: { id: true, fullName: true, employeeCode: true, weeklyOffDays: true } },
+        exchangeEmployee: { select: { id: true, fullName: true, employeeCode: true, weeklyOffDays: true } },
+      },
+    });
+  }
+
+  async rejectWeeklyOffSwap(id: string) {
+    const swap = await this.prisma.weeklyOffSwap.findUnique({ where: { id } });
+    if (!swap) throw new NotFoundException('Weekly off swap not found');
+    return this.prisma.weeklyOffSwap.update({
+      where: { id },
+      data: { status: 'REJECTED' },
+    });
+  }
+
+  async cancelWeeklyOffSwap(id: string) {
+    const swap = await this.prisma.weeklyOffSwap.findUnique({ where: { id } });
+    if (!swap) throw new NotFoundException('Weekly off swap not found');
+
+    if (swap.status === 'APPROVED') {
+      // Reverse: remove swapped WEEKLY_OFF on replacementOffDate
+      await this.prisma.attendance.deleteMany({
+        where: {
+          employeeId: swap.employeeId,
+          date: swap.replacementOffDate,
+          status: AttendanceStatus.WEEKLY_OFF,
+          remarks: 'Swapped Weekly Off',
+        },
+      });
+    }
+
+    return this.prisma.weeklyOffSwap.update({
+      where: { id },
+      data: { status: 'CANCELLED' },
+    });
+  }
 }

@@ -6,8 +6,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Search,
+  RefreshCw,
   X,
 } from 'lucide-react';
+import { WeeklyOffSwapModal } from './WeeklyOffSwapModal';
 import { api } from '../../lib/api';
 import { GlassDatePicker } from '../../components/ui/GlassDatePicker';
 import { StaffAvatar } from '../../components/ui/Primitives';
@@ -51,6 +53,7 @@ export const AdminAttendancePage: React.FC = () => {
   const [selectedAbsentDates, setSelectedAbsentDates] = useState<string[]>([]);
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
   const [bulkMarkingPresent, setBulkMarkingPresent] = useState(false);
+  const [swapModalOpen, setSwapModalOpen] = useState(false);
   const [desktopSelectedDate, setDesktopSelectedDate] = useState<string | null>(null);
   const [desktopCorrectionStatus, setDesktopCorrectionStatus] = useState<'P' | 'L' | 'LV' | 'A'>('P');
   const [desktopCorrectionNote, setDesktopCorrectionNote] = useState('');
@@ -1053,12 +1056,15 @@ export const AdminAttendancePage: React.FC = () => {
                 HALF_DAY: 'bg-[#FBE7B5] text-amber-950 font-semibold',
                 LEAVE: 'bg-[#FBE7B5] text-amber-950 font-semibold',
                 PERMISSION: 'bg-[#E9D5FF] text-purple-950 font-semibold ring-1 ring-purple-300/70',
-                WEEKLY_OFF: 'bg-slate-200/75 text-slate-600 dark:bg-slate-800/70 dark:text-slate-300',
+                WEEKLY_OFF: 'bg-purple-100 text-purple-900 font-semibold dark:bg-purple-900/40 dark:text-purple-200',
                 HOLIDAY: 'bg-slate-200/75 text-slate-600 dark:bg-slate-800/70 dark:text-slate-300',
                 UNMARKED: 'text-foreground hover:bg-black/5 dark:hover:bg-white/10',
               };
+              const isSwappedOff = day.status === 'WEEKLY_OFF' && day.remarks === 'Swapped Weekly Off';
               const cls = day.isLate
                 ? 'bg-[#FBE7B5] text-amber-950 font-semibold'
+                : isSwappedOff
+                ? 'bg-teal-100 text-teal-900 font-semibold ring-1 ring-teal-400 dark:bg-teal-900/40 dark:text-teal-200'
                 : colorMap[day.status] || colorMap.UNMARKED;
 
               return (
@@ -1989,8 +1995,17 @@ export const AdminAttendancePage: React.FC = () => {
           </p>
         </div>
 
-        {/* Desktop Search Pill */}
-        <div className="hidden lg:block relative w-64">
+        {/* Desktop Search Pill & Weekly Off Swap */}
+        <div className="hidden lg:flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setSwapModalOpen(true)}
+            className="inline-flex items-center gap-2 rounded-full bg-purple-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-purple-700"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Weekly Off Swap
+          </button>
+          <div className="relative w-64">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             value={search}
@@ -1998,6 +2013,7 @@ export const AdminAttendancePage: React.FC = () => {
             placeholder="Search staff"
             className="liquid-glass w-full rounded-full py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-[#3832B8]/30"
           />
+          </div>
         </div>
       </div>
 
@@ -2371,7 +2387,14 @@ export const AdminAttendancePage: React.FC = () => {
                                   type="button"
                                   title={showPendingDot ? 'Pending leave request' : undefined}
                                   onClick={() =>
-                                    setDraftMarks((prev) => ({ ...prev, [emp.id]: opt.code }))
+                                    setDraftMarks((prev) => {
+                                      if (prev[emp.id] === opt.code) {
+                                        const next = { ...prev };
+                                        delete next[emp.id];
+                                        return next;
+                                      }
+                                      return { ...prev, [emp.id]: opt.code };
+                                    })
                                   }
                                   className={`relative rounded-full px-3 py-1 text-xs font-semibold transition-all whitespace-nowrap ${
                                     isSelected
@@ -2472,6 +2495,12 @@ export const AdminAttendancePage: React.FC = () => {
         value={selectedDate}
         onChange={(d) => setSelectedDate(d)}
         onClose={() => setCalendarOpen(false)}
+      />
+
+      <WeeklyOffSwapModal
+        open={swapModalOpen}
+        onClose={() => setSwapModalOpen(false)}
+        employees={employees}
       />
     </div>
   );

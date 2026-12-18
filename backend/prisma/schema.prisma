@@ -29,6 +29,14 @@ enum LeaveStatus {
   PENDING
   APPROVED
   REJECTED
+  CANCELLED
+}
+
+enum SwapStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
 }
 
 enum ComponentType {
@@ -169,6 +177,8 @@ model Employee {
   paymentTransactions   PaymentTransaction[]
   salarySlips           SalarySlip[]
   paymentReceipts       PaymentReceipt[]
+  weeklyOffSwaps        WeeklyOffSwap[]      @relation("EmployeeSwaps")
+  exchangeSwaps         WeeklyOffSwap[]      @relation("ExchangeEmployeeSwaps")
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
 
@@ -467,4 +477,26 @@ model AuditLog {
 
   @@index([entity, entityId])
   @@index([adminId])
+}
+
+model WeeklyOffSwap {
+  id                  String     @id @default(uuid())
+  employeeId          String
+  employee            Employee   @relation("EmployeeSwaps", fields: [employeeId], references: [id], onDelete: Cascade)
+  originalOffDate     DateTime
+  replacementOffDate  DateTime
+  exchangeEmployeeId  String?
+  exchangeEmployee    Employee?  @relation("ExchangeEmployeeSwaps", fields: [exchangeEmployeeId], references: [id], onDelete: SetNull)
+  exchangeWorkingDate DateTime?
+  weekStartDate       DateTime
+  reason              String?
+  status              SwapStatus @default(PENDING)
+  approvedById        String?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  @@index([employeeId])
+  @@index([exchangeEmployeeId])
+  @@index([weekStartDate])
+  @@index([status])
 }
