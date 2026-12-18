@@ -460,8 +460,8 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
       </aside>
 
       {/* Top Glassmorphic Header (Mobile/Tablet Only) */}
-      <header className="sticky top-0 z-30 px-3 pt-3 sm:px-6 safe-pt lg:hidden">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 rounded-2xl liquid-glass px-3.5 py-2.5">
+      <header className="sticky top-0 z-30 bg-gradient-to-b from-[#f6f4fb] via-[#f6f4fb]/90 to-transparent dark:from-[#0b1120] dark:via-[#0b1120]/90 px-3 pt-3 pb-1 sm:px-6 safe-pt lg:hidden">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 rounded-2xl liquid-glass !bg-white/95 dark:!bg-slate-900/95 px-3.5 py-2.5">
           <Link to="/admin" className="flex min-w-0 items-center gap-3">
             <img
               src="/Sangamam-logo.png"
