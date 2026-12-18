@@ -1,5 +1,6 @@
-import React from 'react';
-import { ChevronLeft } from 'lucide-react';
+import React, { useState } from 'react';
+import { ChevronLeft, Trash2 } from 'lucide-react';
+import { Button, Modal } from '../../../components/ui/Primitives';
 import { MONTH_NAMES } from '../payroll/types';
 
 export interface StaffProfileData {
@@ -47,6 +48,7 @@ interface StaffProfileViewProps {
   loadingLive: boolean;
   onBack: () => void;
   onEdit: () => void;
+  onDelete: () => Promise<void> | void;
   onViewPayslip: () => void;
   onToggleStatus: () => void;
 }
@@ -123,9 +125,12 @@ export const StaffProfileView: React.FC<StaffProfileViewProps> = ({
   loadingLive,
   onBack,
   onEdit,
+  onDelete,
   onViewPayslip,
   onToggleStatus,
 }) => {
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const now = new Date();
   const monthLabel = `${MONTH_NAMES[now.getMonth()].slice(0, 3)} ${now.getFullYear()}`;
   const service = calcServiceDuration(employee.joiningDate);
@@ -185,13 +190,24 @@ export const StaffProfileView: React.FC<StaffProfileViewProps> = ({
           <h2 className="text-xl font-bold tracking-tight">Staff profile</h2>
         </div>
 
-        <button
-          type="button"
-          onClick={onEdit}
-          className="rounded-full bg-white/90 dark:bg-card/90 border border-white/70 dark:border-white/10 backdrop-blur-md px-4 py-1.5 text-xs font-semibold text-[#3832B8] dark:text-indigo-300 shadow-[0_2px_10px_rgba(15,23,42,0.05)] hover:bg-white transition"
-        >
-          Edit
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setConfirmDeleteOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-full bg-white/90 dark:bg-card/90 border border-rose-200/90 dark:border-rose-900/50 backdrop-blur-md px-3.5 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 shadow-[0_2px_10px_rgba(15,23,42,0.05)] hover:bg-rose-50 transition"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>Delete</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onEdit}
+            className="rounded-full bg-white/90 dark:bg-card/90 border border-white/70 dark:border-white/10 backdrop-blur-md px-4 py-1.5 text-xs font-semibold text-[#3832B8] dark:text-indigo-300 shadow-[0_2px_10px_rgba(15,23,42,0.05)] hover:bg-white transition"
+          >
+            Edit
+          </button>
+        </div>
       </div>
 
       {/* Header Identity Card */}
@@ -508,6 +524,53 @@ export const StaffProfileView: React.FC<StaffProfileViewProps> = ({
           {employee.status === 'INACTIVE' ? 'Mark as active' : 'Mark as inactive'}
         </button>
       </div>
+
+      {/* Delete Staff Confirmation Popup */}
+      <Modal
+        open={confirmDeleteOpen}
+        onClose={() => !deleting && setConfirmDeleteOpen(false)}
+        title="Delete Staff"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-foreground leading-relaxed">
+            Are you sure you want to delete{' '}
+            <span className="font-bold">{employee.fullName}</span>{' '}
+            <span className="text-muted-foreground">({employee.employeeCode})</span>?
+          </p>
+          <p className="text-xs text-muted-foreground">
+            This will permanently delete this employee&apos;s profile, attendance, leave, and payroll records.
+          </p>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deleting}
+              onClick={() => setConfirmDeleteOpen(false)}
+              className="rounded-full"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              disabled={deleting}
+              onClick={async () => {
+                setDeleting(true);
+                try {
+                  await onDelete();
+                  setConfirmDeleteOpen(false);
+                } finally {
+                  setDeleting(false);
+                }
+              }}
+              className="rounded-full"
+            >
+              {deleting ? 'Deleting...' : 'Delete Staff'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

@@ -50,7 +50,7 @@ export class EmployeesController {
   }
 
   @Delete(':id')
-  deactivate(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return this.employeesService.deactivate(id, user.id);
+  remove(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.employeesService.remove(id, user.id);
   }
 }

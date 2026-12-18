@@ -13,6 +13,7 @@ import {
   Settings,
   // Sun,
   User,
+  UserPlus,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -33,6 +34,7 @@ const BOTTOM_NAV = [
 
 const EXTRA_MENU = [
   { label: 'Payment History', path: '/admin/payments', icon: History },
+  { label: 'Add Users', path: '/admin/users', icon: UserPlus },
   { label: 'Reports', path: '/admin/reports', icon: FileBarChart },
   { label: 'Settings', path: '/admin/settings', icon: Settings },
 ];
@@ -264,6 +266,17 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
                 </Link>
               );
             })}
+            <Link
+              to="/admin/users"
+              className={`flex items-center gap-3 rounded-full px-4 py-2.5 text-sm font-medium transition-all ${
+                location.pathname === '/admin/users'
+                  ? 'bg-[#3832B8] text-white shadow-[0_8px_18px_-4px_rgba(56,50,184,0.45)]'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/10 hover:text-foreground'
+              }`}
+            >
+              <UserPlus className="h-4 w-4 shrink-0" />
+              <span>Add Users</span>
+            </Link>
             <Link
               to="/admin/settings"
               className={`flex items-center gap-3 rounded-full px-4 py-2.5 text-sm font-medium transition-all ${
