@@ -17,25 +17,25 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
 
-    private static final int SYSTEM_BAR_BG = Color.parseColor("#1E2430");
+    private static final int SYSTEM_BAR_BG = Color.WHITE;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(
             this,
-            SystemBarStyle.dark(SYSTEM_BAR_BG),
-            SystemBarStyle.dark(SYSTEM_BAR_BG)
+            SystemBarStyle.light(SYSTEM_BAR_BG, SYSTEM_BAR_BG),
+            SystemBarStyle.light(SYSTEM_BAR_BG, SYSTEM_BAR_BG)
         );
         applySystemBarInsets();
-        applyDarkSystemBars();
+        applyLightSystemBars();
         applySystemFontScale(getResources().getConfiguration());
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        applyDarkSystemBars();
+        applyLightSystemBars();
         applySystemFontScale(getResources().getConfiguration());
     }
 
@@ -55,13 +55,13 @@ public class MainActivity extends BridgeActivity {
         ViewCompat.requestApplyInsets(contentView);
     }
 
-    private void applyDarkSystemBars() {
+    private void applyLightSystemBars() {
         getWindow().getDecorView().setBackgroundColor(SYSTEM_BAR_BG);
         WindowInsetsControllerCompat controller =
             WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         if (controller != null) {
-            controller.setAppearanceLightStatusBars(false);
-            controller.setAppearanceLightNavigationBars(false);
+            controller.setAppearanceLightStatusBars(true);
+            controller.setAppearanceLightNavigationBars(true);
         }
     }
 
