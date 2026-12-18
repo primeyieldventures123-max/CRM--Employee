@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronRight, Search } from 'lucide-react';
 import { api } from '../../lib/api';
+import { useToast } from '../../context/ToastContext';
 import {
   StaffProfileData,
   StaffProfileView,
@@ -16,6 +17,7 @@ const frostedCls =
 
 export const AdminEmployeesPage: React.FC = () => {
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [view, setView] = useState<StaffView>('list');
@@ -151,9 +153,22 @@ export const AdminEmployeesPage: React.FC = () => {
     if (selectedEmployee.status === 'INACTIVE') {
       await api.patch(`/employees/${selectedEmployee.id}`, { status: 'ACTIVE' });
     } else {
-      await api.delete(`/employees/${selectedEmployee.id}`);
+      await api.patch(`/employees/${selectedEmployee.id}`, { status: 'INACTIVE' });
     }
     await loadMasterData();
+  };
+
+  const handleDeleteEmployee = async () => {
+    if (!selectedEmployee) return;
+    try {
+      await api.delete(`/employees/${selectedEmployee.id}`);
+      showToast('Staff deleted successfully');
+      setSelectedEmployeeId('');
+      setView('list');
+      await loadMasterData();
+    } catch (err: any) {
+      showToast(err.response?.data?.message || 'Failed to delete staff', 'error');
+    }
   };
 
   return (
@@ -334,6 +349,7 @@ export const AdminEmployeesPage: React.FC = () => {
             setFormMode('edit');
             setView('form');
           }}
+          onDelete={handleDeleteEmployee}
           onViewPayslip={() => navigate('/admin/payroll')}
           onToggleStatus={handleToggleStatus}
         />

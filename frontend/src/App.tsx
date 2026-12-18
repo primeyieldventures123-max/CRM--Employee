@@ -15,6 +15,7 @@ import { AdminPaymentHistoryPage } from './pages/admin/AdminPaymentHistoryPage';
 import { AdminReportsPage } from './pages/admin/AdminReportsPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { AdminProfilePage } from './pages/admin/AdminProfilePage';
+import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 
 const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
@@ -44,6 +45,7 @@ export function App() {
             <Route path="/admin/reports" element={<AdminRoute><AdminReportsPage /></AdminRoute>} />
             <Route path="/admin/settings" element={<AdminRoute><AdminSettingsPage /></AdminRoute>} />
             <Route path="/admin/profile" element={<AdminRoute><AdminProfilePage /></AdminRoute>} />
+            <Route path="/admin/users" element={<AdminRoute><AdminUsersPage /></AdminRoute>} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Routes>
         </BrowserRouter>

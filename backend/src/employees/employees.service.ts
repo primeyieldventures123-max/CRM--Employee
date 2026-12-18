@@ -358,4 +358,34 @@ export class EmployeesService {
       return updated;
     });
   }
+
+  async remove(id: string, adminId: string) {
+    const existing = await this.prisma.employee.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Employee not found');
+
+    await Promise.all([
+      this.removeExistingUpload(existing.profilePhotoUrl),
+      this.removeExistingUpload(existing.govIdPhotoUrl),
+      this.removeExistingUpload(existing.bankPassbookUrl),
+    ]);
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.employee.delete({ where: { id } });
+
+      await tx.auditLog.create({
+        data: {
+          adminId,
+          action: 'DELETE_EMPLOYEE',
+          entity: 'Employee',
+          entityId: id,
+          oldValues: {
+            employeeCode: existing.employeeCode,
+            fullName: existing.fullName,
+          },
+        },
+      });
+
+      return { deleted: true, id };
+    });
+  }
 }

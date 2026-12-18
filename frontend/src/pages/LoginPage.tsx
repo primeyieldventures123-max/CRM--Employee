@@ -273,23 +273,6 @@ export const LoginPage: React.FC = () => {
             {isSubmitting ? 'Signing in...' : 'Sign In as Admin'}
           </Button>
         </form>
-
-        <button
-          type="button"
-          onClick={() => {
-            setValue('email', 'rahmathullah@gmail.com', { shouldValidate: true });
-            setValue('password', 'rahmathullah@123', { shouldValidate: true });
-          }}
-          className="mt-6 w-full rounded-lg bg-muted p-3 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/80 active:scale-[0.99] cursor-pointer"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <p className="font-semibold text-foreground">Demo Admin Credentials:</p>
-            <span className="text-[10px] font-medium text-[#263B70] dark:text-blue-400">
-              Tap to fill
-            </span>
-          </div>
-          <p className="mt-0.5">rahmathullah@gmail.com / rahmathullah@123</p>
-        </button>
       </Card>
 
       <Card className="w-full max-w-md rounded-2xl p-4 text-center shadow-sm border-slate-200/80 flex flex-col items-center">
