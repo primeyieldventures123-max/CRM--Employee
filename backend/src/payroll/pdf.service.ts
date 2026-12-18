@@ -424,9 +424,9 @@ export class PdfService {
       doc.font('Helvetica-Bold').text('Description:', 55, y + 88);
       doc.font('Helvetica').text(data.description || 'N/A', 180, y + 88);
 
-      doc.y = y + 140;
-      doc.fontSize(10).font('Helvetica').text(`Authorized By: ${data.authorizedBy}`, 40, doc.y);
-      doc.text('Signature: ___________________', 360, doc.y);
+      const footerY = y + 140;
+      doc.fontSize(10).font('Helvetica').text(`Authorized By: ${data.authorizedBy}`, 40, footerY);
+      doc.text('Signature: ___________________', 360, footerY);
 
       doc.end();
     });
