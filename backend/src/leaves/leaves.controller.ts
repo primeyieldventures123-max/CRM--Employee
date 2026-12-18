@@ -69,6 +69,17 @@ export class LeavesController {
     );
   }
 
+  @Get('balance/:employeeId')
+  getBalanceAlias(
+    @Param('employeeId') employeeId: string,
+    @Query('year') year?: string,
+  ) {
+    return this.leavesService.getEmployeeLeaveBalance(
+      employeeId,
+      year ? Number(year) : undefined,
+    );
+  }
+
   @Patch(':id/review')
   reviewRecord(
     @Param('id') id: string,

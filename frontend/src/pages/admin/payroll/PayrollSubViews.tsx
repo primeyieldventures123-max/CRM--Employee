@@ -153,7 +153,7 @@ export const AddAdvanceView: React.FC<AddAdvanceViewProps> = ({
       {/* Amount Given */}
       <div className={`rounded-3xl ${frostedCls} p-5 text-center`}>
         <p className="text-xs font-medium text-muted-foreground">Amount given</p>
-        <div className="mt-2 inline-flex items-center justify-center">
+        <div className="mt-2 flex items-center justify-center gap-1">
           <span className="text-2xl font-bold text-foreground">₹</span>
           <input
             type="number"
@@ -161,32 +161,10 @@ export const AddAdvanceView: React.FC<AddAdvanceViewProps> = ({
             step="1"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            placeholder="0"
-            style={{ width: `${Math.max(2, String(amount || '0').length + 1)}ch` }}
-            className="bg-transparent text-left text-3xl font-extrabold text-foreground focus:outline-none"
+            placeholder="Enter amount"
+            className="w-40 bg-transparent text-center text-3xl font-extrabold text-foreground focus:outline-none"
           />
         </div>
-      </div>
-
-      {/* Quick Amount Chips */}
-      <div className="grid grid-cols-4 gap-2">
-        {[500, 1000, 2000, 5000].map((val) => {
-          const active = Number(amount) === val;
-          return (
-            <button
-              key={val}
-              type="button"
-              onClick={() => setAmount(String(val))}
-              className={`rounded-full py-2 text-xs font-semibold transition ${
-                active
-                  ? 'bg-[#3832B8] text-white shadow-sm'
-                  : `${frostedCls} text-foreground hover:bg-white`
-              }`}
-            >
-              {formatCompactINR(val)}
-            </button>
-          );
-        })}
       </div>
 
       {/* Date */}
