@@ -419,16 +419,16 @@ export const AdminOverviewPage: React.FC = () => {
           </Button>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4">
           {cards.map((c) => {
             const Icon = c.icon;
             return (
-              <Card key={c.label} className="p-4">
+              <Card key={c.label} className="p-3.5 sm:p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-medium text-muted-foreground">{c.label}</p>
-                  <Icon className={`h-5 w-5 shrink-0 ${c.color}`} />
+                  <p className="truncate text-xs font-medium text-muted-foreground">{c.label}</p>
+                  <Icon className={`h-4 w-4 sm:h-5 sm:w-5 shrink-0 ${c.color}`} />
                 </div>
-                <p className="mt-2 text-xl font-bold sm:text-2xl">{c.value}</p>
+                <p className="mt-2 truncate text-xl font-bold sm:text-2xl">{c.value}</p>
               </Card>
             );
           })}
