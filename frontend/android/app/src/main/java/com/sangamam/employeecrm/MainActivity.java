@@ -3,41 +3,65 @@ package com.sangamam.employeecrm;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.view.View;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.SystemBarStyle;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+
+    private static final int SYSTEM_BAR_BG = Color.parseColor("#1E2430");
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(
             this,
-            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+            SystemBarStyle.dark(SYSTEM_BAR_BG),
+            SystemBarStyle.dark(SYSTEM_BAR_BG)
         );
-        applyLightSystemBars();
+        applySystemBarInsets();
+        applyDarkSystemBars();
         applySystemFontScale(getResources().getConfiguration());
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        applyLightSystemBars();
+        applyDarkSystemBars();
         applySystemFontScale(getResources().getConfiguration());
     }
 
-    private void applyLightSystemBars() {
+    private void applySystemBarInsets() {
+        View contentView = findViewById(android.R.id.content);
+        if (contentView == null) {
+            return;
+        }
+        contentView.setBackgroundColor(SYSTEM_BAR_BG);
+        ViewCompat.setOnApplyWindowInsetsListener(contentView, (view, windowInsets) -> {
+            Insets bars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+            );
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return WindowInsetsCompat.CONSUMED;
+        });
+        ViewCompat.requestApplyInsets(contentView);
+    }
+
+    private void applyDarkSystemBars() {
+        getWindow().getDecorView().setBackgroundColor(SYSTEM_BAR_BG);
         WindowInsetsControllerCompat controller =
             WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         if (controller != null) {
-            controller.setAppearanceLightStatusBars(true);
-            controller.setAppearanceLightNavigationBars(true);
+            controller.setAppearanceLightStatusBars(false);
+            controller.setAppearanceLightNavigationBars(false);
         }
     }
 
